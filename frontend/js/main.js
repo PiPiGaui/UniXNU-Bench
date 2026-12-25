@@ -177,6 +177,8 @@ const state = {
   lastDiagnostics: null,
   lastAdaptation: null,
   lastPublishedId: null,
+  activeTicket: null,
+  lastProofHash: "",
   detected: null,
   showOverride: false,
   showHwDrawer: false,
@@ -1261,9 +1263,10 @@ async function startBenchmark() {
     triggerGithubLogin();
     return;
   }
-  // Server-side authorization gate before running benchmark
+  // Server-side authorization & anti-cheat challenge ticket before running benchmark
+  let ticketInfo = null;
   try {
-    await api.startBench(state.selectedMode);
+    ticketInfo = await api.startBench(state.selectedMode);
   } catch (err) {
     if (err.status === 401) {
       state.auth = { ...state.auth, authenticated: false, user: null };
@@ -1274,6 +1277,9 @@ async function startBenchmark() {
     showToast(err.message);
     return;
   }
+
+  state.activeTicket = ticketInfo;
+  state.lastProofHash = "";
 
   if (!state.detected) {
     state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
@@ -1287,19 +1293,26 @@ async function startBenchmark() {
   startLiveClock();
 
   try {
-    const { scores, diagnostics, adaptation } = await executeBenchmark(state.selectedMode, {
+    const { scores, diagnostics, adaptation, proofHash } = await executeBenchmark(state.selectedMode, {
       cores: state.detected.hardware.cpu_cores,
       capabilities: state.detected.capabilities,
       gpuName: state.detected.hardware.gpu_name,
       gpuBackend: state.detected.hardware.gpu_backend,
+      challenge: state.activeTicket,
       getGpuCanvas: () => document.getElementById("live-gpu-canvas"),
       onProgress: (prog) => updateLiveProgressUI(prog),
+      onStepDone: (step) => {
+        if (state.activeTicket?.ticket) {
+          api.sendHeartbeat(state.activeTicket.ticket, step.cat, step.key).catch(() => {});
+        }
+      },
       signal: state.abortCtrl.signal,
     });
     stopLiveClock();
     state.lastResult = scores;
     state.lastDiagnostics = diagnostics;
     state.lastAdaptation = adaptation;
+    state.lastProofHash = proofHash || "";
     state.phase = "result";
     render();
     animateHeroScoreCountUp();
@@ -1330,6 +1343,7 @@ async function publishResult() {
     const sc = state.lastResult;
     const hwWithDiag = {
       ...hardware,
+      browser_cores: navigator.hardwareConcurrency || null,
       capabilities: {
         ...(hardware.capabilities || {}),
         diagnostics: state.lastDiagnostics || {},
@@ -1345,6 +1359,8 @@ async function publishResult() {
       board_repo: chosenRepo?.repo || "",
       board_name: chosenRepo?.board || "",
       probe_token: state.probe.status === "verified" ? state.probe.token : "",
+      bench_ticket: state.activeTicket?.ticket || "",
+      proof_hash: state.lastProofHash || "",
       notes: `${L(MODES.find((m) => m.id === state.selectedMode)?.key || "modeOverall")} · ${Object.keys(sc.subtests || {}).length} subtests`,
       os,
       hardware: hwWithDiag,
@@ -1357,6 +1373,8 @@ async function publishResult() {
       },
     };
     const created = await api.submitRun(payload);
+    state.activeTicket = null;
+    state.lastProofHash = "";
     state.lastPublishedId = created.id;
     state.boardCategory = state.selectedMode;
     state.boardVerifiedOnly = Boolean(created.verified_hw);
@@ -1368,7 +1386,11 @@ async function publishResult() {
       stopProbePolling();
       state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
     }
-    showToast(L("published"));
+    if (created.integrity_status === "flagged") {
+      showToast(state.lang === "zh" ? "成绩已记录但触发防作弊异常风控，待管理员审核后上榜" : "Score flagged for integrity review");
+    } else {
+      showToast(L("published"));
+    }
     await refreshLeaderboard();
     openRunModal(created.id);
   } catch (err) {

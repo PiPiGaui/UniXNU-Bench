@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import auth
+from .anticheat import RATE_LIMITS, check_github_account_eligible
 from .config import settings
 from .database import Database
 from .models import RunMode, SocResolution, SocResolveRequest, SubmissionCreate
@@ -28,6 +29,37 @@ db = Database()
 
 class BenchStartRequest(BaseModel):
     mode: RunMode = "overall"
+
+
+class BenchHeartbeatRequest(BaseModel):
+    ticket: str
+    stage: str = ""
+    step_key: str = ""
+
+
+class AdminBanRequest(BaseModel):
+    github_id: int
+    github_login: str = ""
+    reason: str = ""
+    purge_runs: bool = False
+
+
+def _enforce_rate_limit(bucket: str, actor_key: str) -> None:
+    max_hits, window_sec = RATE_LIMITS[bucket]
+    allowed, retry = db.check_rate_limit(bucket, actor_key, max_hits=max_hits, window_sec=window_sec)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"操作过于频繁（防刷限流保护），请约 {retry} 秒后再试。",
+            headers={"Retry-After": str(retry)},
+        )
+
+
+def _require_admin(x_admin_token: str | None) -> None:
+    if not settings.admin_token:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin API is disabled (set UNIXNU_BENCH_ADMIN_TOKEN)")
+    if x_admin_token != settings.admin_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
 
 
 @asynccontextmanager
@@ -263,6 +295,7 @@ printf '[UniXNU-Bench] 请切回浏览器，页面已自动亮绿灯解锁「开
 @app.post("/api/v1/probe/session", tags=["probe"])
 async def api_create_probe_session(request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
+    _enforce_rate_limit("probe_create_user", str(user["github_id"]))
     session = db.create_probe_session(
         github_id=user["github_id"],
         github_login=user["login"],
@@ -341,17 +374,53 @@ async def api_report_probe_session(token: str, request: Request) -> dict[str, An
     }
 
 
-# ---- Benchmark Gating & Submissions (GitHub OAuth Required) ----
+# ---- Benchmark Gating, Heartbeats & Submissions (GitHub OAuth + Anti-Cheat Required) ----
 @app.post("/api/v1/bench/start", tags=["benchmark"])
 async def api_bench_start(req: BenchStartRequest, request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
-    ticket_info = db.issue_bench_ticket(user["github_id"], req.mode)
+    ok_acct, acct_msg = check_github_account_eligible(user)
+    if not ok_acct:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
+    client_ip = auth.get_client_ip(request)
+    _enforce_rate_limit("bench_start_user", str(user["github_id"]))
+    _enforce_rate_limit("bench_start_ip", client_ip)
+    ticket_info = db.issue_bench_ticket(
+        user["github_id"],
+        req.mode,
+        github_login=user["login"],
+        session_hash=auth.get_session_token_hash(request),
+        browser_ua_hash=auth.get_browser_ua_hash(request),
+        client_ip=client_ip,
+    )
     return {"authorized": True, "user": user, **ticket_info}
+
+
+@app.post("/api/v1/bench/heartbeat", tags=["benchmark"])
+async def api_bench_heartbeat(req: BenchHeartbeatRequest, request: Request) -> dict[str, Any]:
+    user = await auth.require_github_user(db, request)
+    res = db.record_bench_heartbeat(
+        ticket=req.ticket.strip(),
+        github_id=user["github_id"],
+        session_hash=auth.get_session_token_hash(request),
+        browser_ua_hash=auth.get_browser_ua_hash(request),
+        stage=req.stage,
+        step_key=req.step_key,
+    )
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benchmark ticket not found or expired")
+    return res
 
 
 @app.post("/api/v1/submissions", status_code=status.HTTP_201_CREATED, tags=["submissions"])
 async def api_create_submission(payload: SubmissionCreate, request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
+    ok_acct, acct_msg = check_github_account_eligible(user)
+    if not ok_acct:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
+    client_ip = auth.get_client_ip(request)
+    _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]))
+    _enforce_rate_limit("submit_daily_user", str(user["github_id"]))
+    _enforce_rate_limit("submit_daily_ip", client_ip)
     try:
         return db.insert_submission(
             payload,
@@ -363,19 +432,70 @@ async def api_create_submission(payload: SubmissionCreate, request: Request) -> 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
-@app.delete("/api/v1/submissions/{run_id}", tags=["submissions"])
+# ---- Admin Moderation & Anti-Cheat Controls ----
+@app.delete("/api/v1/submissions/{run_id}", tags=["admin"])
 def api_delete_submission(
     run_id: str,
     x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
 ) -> dict[str, Any]:
-    if not settings.admin_token:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin deletion is disabled")
-    if x_admin_token != settings.admin_token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
+    _require_admin(x_admin_token)
     deleted = db.delete_submission(run_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benchmark run not found")
     return {"deleted": True, "id": run_id}
+
+
+@app.get("/api/v1/admin/flagged", tags=["admin"])
+def api_admin_flagged(
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_admin_token)
+    items = db.list_flagged_submissions()
+    return {"total": len(items), "items": items}
+
+
+@app.post("/api/v1/admin/submissions/{run_id}/approve", tags=["admin"])
+def api_admin_approve(
+    run_id: str,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_admin_token)
+    approved = db.approve_submission(run_id)
+    if not approved:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benchmark run not found")
+    return {"approved": True, "item": approved}
+
+
+@app.post("/api/v1/admin/ban", tags=["admin"])
+def api_admin_ban(
+    req: AdminBanRequest,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_admin_token)
+    return db.ban_user(
+        github_id=req.github_id,
+        github_login=req.github_login,
+        reason=req.reason,
+        purge_runs=req.purge_runs,
+    )
+
+
+@app.delete("/api/v1/admin/ban/{github_id}", tags=["admin"])
+def api_admin_unban(
+    github_id: int,
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_admin_token)
+    return {"unbanned": db.unban_user(github_id), "github_id": github_id}
+
+
+@app.get("/api/v1/admin/bans", tags=["admin"])
+def api_admin_bans(
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+) -> dict[str, Any]:
+    _require_admin(x_admin_token)
+    items = db.list_banned_users()
+    return {"total": len(items), "items": items}
 
 
 # ---- Public Leaderboard, Stats & SoC Catalog ----

@@ -50,6 +50,13 @@ export const api = {
     });
   },
 
+  sendHeartbeat(ticket, stage, step_key) {
+    return request("api/v1/bench/heartbeat", {
+      method: "POST",
+      body: JSON.stringify({ ticket, stage, step_key }),
+    });
+  },
+
   getStats() {
     return request("api/v1/stats");
   },

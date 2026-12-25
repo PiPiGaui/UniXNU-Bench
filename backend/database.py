@@ -10,6 +10,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from .anticheat import (
+    CHALLENGE_ITERS,
+    MIN_HEARTBEATS,
+    MIN_RUN_DURATION_SEC,
+    audit_submission_integrity,
+    compute_challenge_hash,
+    server_recompute_scores,
+)
 from .config import settings
 from .models import SocResolveRequest, SubmissionCreate
 from .scoring import compute_scores
@@ -71,7 +79,11 @@ CREATE TABLE IF NOT EXISTS submissions (
     resolution_json TEXT NOT NULL,
     warnings_json TEXT NOT NULL,
     verified_hw INTEGER NOT NULL DEFAULT 0,
-    probe_source TEXT NOT NULL DEFAULT 'browser_unverified'
+    probe_source TEXT NOT NULL DEFAULT 'browser_unverified',
+    integrity_status TEXT NOT NULL DEFAULT 'ok',
+    integrity_flags_json TEXT NOT NULL DEFAULT '[]',
+    run_duration_sec REAL NOT NULL DEFAULT 0,
+    is_superseded INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS oauth_states (
@@ -87,6 +99,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     avatar_url TEXT NOT NULL,
     profile_url TEXT NOT NULL,
     unixnu_repos_json TEXT NOT NULL DEFAULT '[]',
+    account_created_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
@@ -94,10 +107,36 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS bench_tickets (
     ticket TEXT PRIMARY KEY,
     github_id INTEGER NOT NULL,
+    github_login TEXT NOT NULL DEFAULT '',
+    session_hash TEXT NOT NULL DEFAULT '',
+    browser_ua_hash TEXT NOT NULL DEFAULT '',
+    client_ip TEXT NOT NULL DEFAULT '',
     mode TEXT NOT NULL,
+    nonce TEXT NOT NULL DEFAULT '',
+    challenge_iters INTEGER NOT NULL DEFAULT 3000,
+    expected_hash TEXT NOT NULL DEFAULT '',
+    min_duration_sec REAL NOT NULL DEFAULT 11.0,
     created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT NOT NULL DEFAULT '',
+    heartbeats_json TEXT NOT NULL DEFAULT '[]'
 );
+
+CREATE TABLE IF NOT EXISTS banned_users (
+    github_id INTEGER PRIMARY KEY,
+    github_login TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    banned_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rate_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bucket TEXT NOT NULL,
+    actor_key TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_lookup ON rate_events(bucket, actor_key, created_at);
 
 CREATE TABLE IF NOT EXISTS probe_sessions (
     token TEXT PRIMARY KEY,
@@ -167,10 +206,26 @@ class Database:
             _ensure_col("submissions", "adapted_board", "adapted_board TEXT NOT NULL DEFAULT ''")
             _ensure_col("submissions", "verified_hw", "verified_hw INTEGER NOT NULL DEFAULT 0")
             _ensure_col("submissions", "probe_source", "probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
+            _ensure_col("submissions", "integrity_status", "integrity_status TEXT NOT NULL DEFAULT 'ok'")
+            _ensure_col("submissions", "integrity_flags_json", "integrity_flags_json TEXT NOT NULL DEFAULT '[]'")
+            _ensure_col("submissions", "run_duration_sec", "run_duration_sec REAL NOT NULL DEFAULT 0")
+            _ensure_col("submissions", "is_superseded", "is_superseded INTEGER NOT NULL DEFAULT 0")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_integrity ON submissions(integrity_status, is_superseded)")
             _ensure_col("sessions", "unixnu_repos_json", "unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
+            _ensure_col("sessions", "account_created_at", "account_created_at TEXT NOT NULL DEFAULT ''")
             _ensure_col("probe_sessions", "session_hash", "session_hash TEXT NOT NULL DEFAULT ''")
             _ensure_col("probe_sessions", "browser_ua_hash", "browser_ua_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "github_login", "github_login TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "session_hash", "session_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "browser_ua_hash", "browser_ua_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "client_ip", "client_ip TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "nonce", "nonce TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "challenge_iters", "challenge_iters INTEGER NOT NULL DEFAULT 3000")
+            _ensure_col("bench_tickets", "expected_hash", "expected_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "min_duration_sec", "min_duration_sec REAL NOT NULL DEFAULT 11.0")
+            _ensure_col("bench_tickets", "consumed_at", "consumed_at TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "heartbeats_json", "heartbeats_json TEXT NOT NULL DEFAULT '[]'")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -212,8 +267,8 @@ class Database:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO sessions (
-                    token_hash, github_id, login, name, avatar_url, profile_url, unixnu_repos_json, created_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    token_hash, github_id, login, name, avatar_url, profile_url, unixnu_repos_json, account_created_at, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     token_hash,
@@ -223,6 +278,7 @@ class Database:
                     user["avatar_url"],
                     user["profile_url"],
                     repos_json,
+                    str(user.get("account_created_at") or ""),
                     now,
                     expires_at,
                 ),
@@ -243,6 +299,7 @@ class Database:
                 "name": row["name"],
                 "avatar_url": row["avatar_url"],
                 "profile_url": row["profile_url"],
+                "account_created_at": row["account_created_at"] if "account_created_at" in row.keys() else "",
                 "unixnu_repos": json.loads(row["unixnu_repos_json"] or "[]"),
             }
 
@@ -257,17 +314,186 @@ class Database:
         with self.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
-    def issue_bench_ticket(self, github_id: int, mode: str) -> dict[str, str]:
+    # ---- SQLite Sliding-Window Rate Limiter & Banlist ----
+    def check_rate_limit(self, bucket: str, actor_key: str, *, max_hits: int, window_sec: int, record: bool = True) -> tuple[bool, int]:
+        if not actor_key:
+            return True, 0
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(seconds=window_sec)).isoformat()
+        stale = (now - timedelta(days=2)).isoformat()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM rate_events WHERE created_at < ?", (stale,))
+            rows = conn.execute(
+                "SELECT created_at FROM rate_events WHERE bucket = ? AND actor_key = ? AND created_at >= ? ORDER BY created_at ASC",
+                (bucket, actor_key, cutoff),
+            ).fetchall()
+            if len(rows) >= max_hits:
+                oldest = datetime.fromisoformat(rows[0]["created_at"])
+                retry = max(1, int((oldest + timedelta(seconds=window_sec) - now).total_seconds()))
+                return False, retry
+            if record:
+                conn.execute(
+                    "INSERT INTO rate_events (bucket, actor_key, created_at) VALUES (?, ?, ?)",
+                    (bucket, actor_key, now.isoformat()),
+                )
+        return True, 0
+
+    def get_ban(self, github_id: int) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM banned_users WHERE github_id = ?", (int(github_id),)).fetchone()
+            return dict(row) if row else None
+
+    def ban_user(self, *, github_id: int, github_login: str = "", reason: str = "", purge_runs: bool = False) -> dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO banned_users (github_id, github_login, reason, banned_at) VALUES (?, ?, ?, ?)",
+                (int(github_id), github_login, reason.strip(), now),
+            )
+            conn.execute("DELETE FROM sessions WHERE github_id = ?", (int(github_id),))
+            if purge_runs:
+                conn.execute("DELETE FROM submissions WHERE github_id = ?", (int(github_id),))
+        return {"banned": True, "github_id": int(github_id), "github_login": github_login, "reason": reason.strip(), "banned_at": now}
+
+    def unban_user(self, github_id: int) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM banned_users WHERE github_id = ?", (int(github_id),))
+            return cur.rowcount > 0
+
+    def list_banned_users(self) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute("SELECT * FROM banned_users ORDER BY banned_at DESC").fetchall()
+            return [dict(r) for r in rows]
+
+    # ---- Anti-Cheat Benchmark Tickets (Nonce Challenge + Wall-Clock Gate + Progressive Heartbeats) ----
+    def issue_bench_ticket(
+        self,
+        github_id: int,
+        mode: str,
+        *,
+        github_login: str = "",
+        session_hash: str = "",
+        browser_ua_hash: str = "",
+        client_ip: str = "",
+    ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         ticket = f"tkt_{secrets.token_urlsafe(18)}"
+        nonce = secrets.token_hex(16)
+        iters = CHALLENGE_ITERS
+        expected_hash = compute_challenge_hash(nonce, iters)
+        min_dur = float(MIN_RUN_DURATION_SEC.get(mode, 12.0))
         expires = (now + timedelta(minutes=15)).isoformat()
         with self.connect() as conn:
             conn.execute("DELETE FROM bench_tickets WHERE expires_at < ?", (now.isoformat(),))
             conn.execute(
-                "INSERT INTO bench_tickets (ticket, github_id, mode, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                (ticket, github_id, mode, now.isoformat(), expires),
+                """
+                INSERT INTO bench_tickets (
+                    ticket, github_id, github_login, session_hash, browser_ua_hash, client_ip,
+                    mode, nonce, challenge_iters, expected_hash, min_duration_sec,
+                    created_at, expires_at, consumed_at, heartbeats_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '[]')
+                """,
+                (
+                    ticket, github_id, github_login, session_hash, browser_ua_hash, client_ip,
+                    mode, nonce, iters, expected_hash, min_dur,
+                    now.isoformat(), expires,
+                ),
             )
-        return {"ticket": ticket, "expires_at": expires, "mode": mode}
+        return {
+            "ticket": ticket,
+            "nonce": nonce,
+            "challenge_iters": iters,
+            "min_duration_sec": min_dur,
+            "expires_at": expires,
+            "mode": mode,
+        }
+
+    def record_bench_heartbeat(
+        self,
+        *,
+        ticket: str,
+        github_id: int,
+        session_hash: str = "",
+        browser_ua_hash: str = "",
+        stage: str,
+        step_key: str,
+    ) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM bench_tickets WHERE ticket = ? AND consumed_at = '' AND expires_at >= ?",
+                (ticket, now.isoformat()),
+            ).fetchone()
+            if not row or int(row["github_id"]) != int(github_id):
+                return None
+            if session_hash and row["session_hash"] and row["session_hash"] != session_hash:
+                return None
+            if browser_ua_hash and row["browser_ua_hash"] and row["browser_ua_hash"] != browser_ua_hash:
+                return None
+            hbs = json.loads(row["heartbeats_json"] or "[]")
+            if len(hbs) < 40:
+                hbs.append({"ts": now.isoformat(), "stage": stage[:24], "step": step_key[:40]})
+                conn.execute(
+                    "UPDATE bench_tickets SET heartbeats_json = ? WHERE ticket = ?",
+                    (json.dumps(hbs), ticket),
+                )
+            return {"ok": True, "heartbeats": len(hbs)}
+
+    def verify_and_consume_bench_ticket(
+        self,
+        *,
+        ticket: str,
+        github_id: int,
+        mode: str,
+        proof_hash: str,
+        session_hash: str = "",
+        browser_ua_hash: str = "",
+    ) -> float:
+        now = datetime.now(timezone.utc)
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM bench_tickets WHERE ticket = ?",
+                (ticket,),
+            ).fetchone()
+            if not row:
+                raise ValueError("Missing or invalid benchmark session ticket — please start the benchmark from the page.")
+            if row["consumed_at"]:
+                raise ValueError("Benchmark ticket was already used (single-use anti-replay).")
+            if row["expires_at"] < now.isoformat():
+                raise ValueError("Benchmark ticket expired (> 15 min) — please run again.")
+            if int(row["github_id"]) != int(github_id):
+                raise ValueError("Benchmark ticket belongs to a different GitHub user.")
+            if row["mode"] != mode:
+                raise ValueError("Benchmark mode does not match the issued session ticket.")
+            if session_hash and row["session_hash"] and row["session_hash"] != session_hash:
+                raise ValueError("Benchmark ticket belongs to a different browser session.")
+            if browser_ua_hash and row["browser_ua_hash"] and row["browser_ua_hash"] != browser_ua_hash:
+                raise ValueError("Benchmark ticket belongs to a different browser User-Agent.")
+
+            created = datetime.fromisoformat(row["created_at"])
+            elapsed_sec = max(0.0, (now - created).total_seconds())
+            min_dur = float(row["min_duration_sec"] or 0.0)
+            if elapsed_sec < min_dur:
+                raise ValueError(
+                    f"Benchmark completed too quickly ({elapsed_sec:.1f}s < required {min_dur:.0f}s) — anti-cheat wall-clock gate rejected."
+                )
+
+            expected = str(row["expected_hash"] or "")
+            if expected and proof_hash.strip().lower() != expected.lower():
+                raise ValueError("Verifiable compute proof checksum mismatch — benchmark workload was not genuinely executed.")
+
+            hbs = json.loads(row["heartbeats_json"] or "[]")
+            min_hb = int(MIN_HEARTBEATS.get(mode, 2))
+            if min_dur > 0 and len(hbs) < min_hb:
+                raise ValueError(
+                    f"Missing progressive execution heartbeats ({len(hbs)} < {min_hb}) — scripted submission blocked."
+                )
+
+            conn.execute(
+                "UPDATE bench_tickets SET consumed_at = ? WHERE ticket = ?",
+                (now.isoformat(), ticket),
+            )
+            return round(elapsed_sec, 1)
 
     # ---- Terminal Hardware Attestation Probe Sessions (Single-Use, Browser-Session Bound) ----
     def create_probe_session(
@@ -444,7 +670,7 @@ class Database:
             if probe_os_fam == "Other" and any(k in browser_ua_low for k in ("macintosh", "iphone", "ipad")):
                 raise ValueError("Browser OS (Apple) does not match non-Apple terminal probe — cross-device submission blocked.")
 
-            self.consume_probe_session(tok)
+            probe_token_to_consume = tok
             verified_hw = True
             probe_source = "terminal_probe"
             p_os = ps["os"]
@@ -512,12 +738,36 @@ class Database:
             verified_hw = True
             probe_source = "native_client"
 
-        subtests_dict = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
+        # Mandatory server-side ticket + wall-clock time gate + verifiable compute proof for Web runs
+        run_duration_sec = 0.0
+        is_native_client = payload.client_version.strip().startswith("native-")
+        if not is_native_client:
+            run_duration_sec = self.verify_and_consume_bench_ticket(
+                ticket=payload.bench_ticket.strip(),
+                github_id=gh_id,
+                mode=payload.mode,
+                proof_hash=payload.proof_hash.strip(),
+                session_hash=session_hash,
+                browser_ua_hash=browser_ua_hash,
+            )
+        if verified_hw and probe_source == "terminal_probe" and payload.probe_token.strip():
+            self.consume_probe_session(payload.probe_token.strip())
+
+        # Server-side canonical score recomputation (ignores forged client score fields)
+        raw_subtests = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
+        srv_1t, srv_nt, srv_mem, srv_gpu, subtests_dict = server_recompute_scores(
+            client_cpu_single=payload.scores.cpu_single,
+            client_cpu_multi=payload.scores.cpu_multi,
+            client_memory=payload.scores.memory,
+            client_gpu=payload.scores.gpu,
+            subtests=raw_subtests,
+        )
+
         computed = compute_scores(
-            cpu_single=payload.scores.cpu_single,
-            cpu_multi=payload.scores.cpu_multi,
-            memory=payload.scores.memory,
-            gpu=payload.scores.gpu,
+            cpu_single=srv_1t,
+            cpu_multi=srv_nt,
+            memory=srv_mem,
+            gpu=srv_gpu,
             cpu_cores=eff_hw["cpu_cores"],
             gpu_backend=eff_hw["gpu_backend"],
             gpu_name=eff_hw["gpu_name"] or eff_hw["gpu_renderer"],
@@ -525,7 +775,17 @@ class Database:
             subtests=subtests_dict,
         )
 
-        all_warnings = list(dict.fromkeys([*resolution.warnings, *computed.warnings]))
+        integrity = audit_submission_integrity(
+            cpu_single=srv_1t,
+            cpu_multi=srv_nt,
+            memory=srv_mem,
+            gpu=srv_gpu,
+            cpu_cores=int(eff_hw["cpu_cores"]),
+            browser_cores=payload.hardware.browser_cores,
+            subtests=subtests_dict,
+        )
+
+        all_warnings = list(dict.fromkeys([*resolution.warnings, *computed.warnings, *integrity.flags]))
         run_id = custom_id or f"uxb_{secrets.token_hex(5)}"
         timestamp = created_at or datetime.now(timezone.utc).isoformat()
         gpu_name = (
@@ -570,7 +830,8 @@ class Database:
                     cpu_single, cpu_multi, memory_score, gpu_score,
                     overall_score, overall_compute, has_gpu, adaptation_score, adaptation_json,
                     hardware_json, subtests_json, resolution_json, warnings_json,
-                    verified_hw, probe_source
+                    verified_hw, probe_source,
+                    integrity_status, integrity_flags_json, run_duration_sec, is_superseded
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?,
@@ -583,7 +844,8 @@ class Database:
                     ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
-                    ?, ?
+                    ?, ?,
+                    ?, ?, ?, 0
                 )
                 """,
                 (
@@ -622,10 +884,10 @@ class Database:
                     int(eff_hw["ram_mb"]),
                     gpu_name,
                     str(eff_hw["gpu_backend"]),
-                    payload.scores.cpu_single,
-                    payload.scores.cpu_multi,
-                    payload.scores.memory,
-                    payload.scores.gpu,
+                    srv_1t,
+                    srv_nt,
+                    srv_mem,
+                    srv_gpu,
                     computed.overall,
                     computed.overall_compute,
                     1 if computed.has_gpu else 0,
@@ -637,10 +899,89 @@ class Database:
                     json.dumps(all_warnings, ensure_ascii=False),
                     1 if verified_hw else 0,
                     probe_source,
+                    integrity.status,
+                    json.dumps(integrity.flags, ensure_ascii=False),
+                    run_duration_sec,
                 ),
             )
+            if integrity.status == "ok":
+                self._dedupe_user_device_runs(
+                    conn,
+                    github_id=gh_id,
+                    soc_id=resolution.soc_id,
+                    board_key=adapted_board or resolution.board_codename,
+                    run_mode=payload.mode,
+                    bench_version=normalize_bench_version(payload.client_version.strip()),
+                    verified_hw=1 if verified_hw else 0,
+                )
 
         return self.get_submission(run_id)  # type: ignore[return-value]
+
+    @staticmethod
+    def _dedupe_user_device_runs(
+        conn: sqlite3.Connection,
+        *,
+        github_id: int,
+        soc_id: str,
+        board_key: str,
+        run_mode: str,
+        bench_version: str,
+        verified_hw: int,
+    ) -> None:
+        """Keep only the single highest-scoring active run per (user, soc, board, mode, version, verified_hw) to prevent board flooding."""
+        sort_col = SORT_COLUMNS.get(run_mode, "overall_score")
+        rows = conn.execute(
+            f"""
+            SELECT id, client_version, adapted_board, board_codename, COALESCE({sort_col}, overall_score, 0) AS rank_score, created_at
+            FROM submissions
+            WHERE github_id = ? AND soc_id = ? AND run_mode = ? AND verified_hw = ? AND integrity_status = 'ok'
+            ORDER BY rank_score DESC, created_at DESC
+            """,
+            (github_id, soc_id, run_mode, verified_hw),
+        ).fetchall()
+        matching = [
+            r
+            for r in rows
+            if normalize_bench_version(r["client_version"]) == bench_version
+            and (r["adapted_board"] or r["board_codename"]) == board_key
+        ]
+        if len(matching) <= 1:
+            return
+        winner_id = matching[0]["id"]
+        loser_ids = [r["id"] for r in matching[1:]]
+        conn.execute("UPDATE submissions SET is_superseded = 0 WHERE id = ?", (winner_id,))
+        conn.executemany("UPDATE submissions SET is_superseded = 1 WHERE id = ?", [(lid,) for lid in loser_ids])
+
+    def list_flagged_submissions(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM submissions WHERE integrity_status = 'flagged' ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        out = []
+        for r in rows:
+            s = self._row_to_summary(r)
+            s["integrity_flags"] = json.loads(r["integrity_flags_json"] or "[]")
+            s["run_duration_sec"] = r["run_duration_sec"] if "run_duration_sec" in r.keys() else 0
+            out.append(s)
+        return out
+
+    def approve_submission(self, run_id: str) -> dict[str, Any] | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM submissions WHERE id = ?", (run_id,)).fetchone()
+            if not row:
+                return None
+            conn.execute("UPDATE submissions SET integrity_status = 'ok', is_superseded = 0 WHERE id = ?", (run_id,))
+            self._dedupe_user_device_runs(
+                conn,
+                github_id=int(row["github_id"]),
+                soc_id=row["soc_id"],
+                board_key=row["adapted_board"] or row["board_codename"],
+                run_mode=row["run_mode"],
+                bench_version=normalize_bench_version(row["client_version"]),
+                verified_hw=int(row["verified_hw"]),
+            )
+        return self.get_submission(run_id)
 
     @staticmethod
     def _row_to_summary(row: sqlite3.Row) -> dict[str, Any]:
@@ -702,6 +1043,8 @@ class Database:
             },
             "verified_hw": bool(row["verified_hw"]) if "verified_hw" in row.keys() else False,
             "probe_source": row["probe_source"] if "probe_source" in row.keys() else "browser_unverified",
+            "integrity_status": row["integrity_status"] if "integrity_status" in row.keys() else "ok",
+            "run_duration_sec": row["run_duration_sec"] if "run_duration_sec" in row.keys() else 0,
         }
 
     def get_submission(self, run_id: str) -> dict[str, Any] | None:
@@ -754,7 +1097,11 @@ class Database:
         offset: int = 0,
     ) -> dict[str, Any]:
         sort_col = SORT_COLUMNS.get(category, "overall_score")
-        where: list[str] = []
+        where: list[str] = [
+            "integrity_status = 'ok'",
+            "is_superseded = 0",
+            "github_id NOT IN (SELECT github_id FROM banned_users)",
+        ]
         params: list[Any] = []
 
         if category in ("overall", "cpu_single", "cpu_multi", "memory", "gpu"):
@@ -796,9 +1143,12 @@ class Database:
             total = conn.execute(f"SELECT COUNT(*) AS cnt FROM submissions {where_sql}", params).fetchone()["cnt"]
             counts_row = conn.execute(
                 "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
-                "SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions"
+                "SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions "
+                "WHERE integrity_status = 'ok' AND is_superseded = 0 AND github_id NOT IN (SELECT github_id FROM banned_users)"
             ).fetchone()
-            ver_rows = conn.execute("SELECT DISTINCT client_version FROM submissions").fetchall()
+            ver_rows = conn.execute(
+                "SELECT DISTINCT client_version FROM submissions WHERE integrity_status = 'ok' AND is_superseded = 0"
+            ).fetchall()
             max_row = conn.execute(
                 f"""
                 SELECT

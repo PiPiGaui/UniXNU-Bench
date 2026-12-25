@@ -45,6 +45,7 @@ class HardwareProbe(BaseModel):
     user_agent: str = Field(default="", max_length=300)
     ua_model: str = Field(default="", max_length=128)
     ioreg_text: str = Field(default="", max_length=4096)
+    browser_cores: int | None = Field(default=None, ge=1, le=256)
     capabilities: dict[str, object] = Field(default_factory=dict)
     claimed_soc: str = Field(default="", max_length=64)
     claimed_device: str = Field(default="", max_length=128)
@@ -73,11 +74,13 @@ class BenchmarkScores(BaseModel):
 class SubmissionCreate(BaseModel):
     schema_version: Literal["1.0"] = "1.0"
     mode: RunMode = "overall"
-    client_version: str = Field(default="web-2.0", min_length=1, max_length=32)
+    client_version: str = Field(default="web-2.2", min_length=1, max_length=32)
     submitter: str = Field(default="anonymous", max_length=64)
     board_repo: str = Field(default="", max_length=160)
     board_name: str = Field(default="", max_length=64)
     probe_token: str = Field(default="", max_length=128)
+    bench_ticket: str = Field(default="", max_length=128)
+    proof_hash: str = Field(default="", max_length=128)
     notes: str = Field(default="", max_length=280)
     os: OsInfo
     hardware: HardwareProbe

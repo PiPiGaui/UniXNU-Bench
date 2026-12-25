@@ -225,6 +225,7 @@ async def fetch_github_user(access_token: str, *, client: httpx.AsyncClient | No
             "name": str(data.get("name") or login),
             "avatar_url": str(data.get("avatar_url") or ""),
             "profile_url": str(data.get("html_url") or f"https://github.com/{login}"),
+            "account_created_at": str(data.get("created_at") or ""),
             "unixnu_repos": unixnu_repos,
         }
     finally:
@@ -250,6 +251,16 @@ def get_session_token_hash(request: Request) -> str:
 def get_browser_ua_hash(request: Request) -> str:
     ua = (request.headers.get("user-agent") or "").strip()
     return hashlib.sha256(ua.encode("utf-8")).hexdigest()[:24] if ua else ""
+
+
+def get_client_ip(request: Request) -> str:
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    xri = (request.headers.get("x-real-ip") or "").strip()
+    if xri:
+        return xri[:64]
+    return (request.client.host if request.client else "")[:64]
 
 
 def get_session_user(db: Database, request: Request) -> dict[str, Any] | None:
@@ -280,16 +291,23 @@ def revoke_session(db: Database, request: Request) -> None:
 async def require_github_user(db: Database, request: Request) -> dict[str, Any]:
     """Authenticate either via GitHub OAuth session cookie OR GitHub Bearer token (for native CLI)."""
     user = get_session_user(db, request)
-    if user:
-        return user
+    if not user:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header.split(" ", 1)[1].strip()
+            if token:
+                user = await fetch_github_user(token)
 
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header.split(" ", 1)[1].strip()
-        if token:
-            return await fetch_github_user(token)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="GitHub sign-in is required before running or submitting benchmarks.",
+        )
 
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="GitHub sign-in is required before running or submitting benchmarks.",
-    )
+    ban = db.get_ban(int(user["github_id"]))
+    if ban:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"GitHub account @{user['login']} is suspended: {ban['reason'] or 'policy violation'}",
+        )
+    return user

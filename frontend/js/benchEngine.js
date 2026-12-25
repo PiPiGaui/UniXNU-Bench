@@ -13,8 +13,8 @@
  *      2048x2048 Mipmap Texture Fillrate, WebGPU WGSL Compute Shader (when supported)
  */
 
-export const BENCH_VERSION = "v2.1";
-export const BENCH_CLIENT_VERSION = "web-2.1";
+export const BENCH_VERSION = "v2.2";
+export const BENCH_CLIENT_VERSION = "web-2.2";
 
 const WORKER_SOURCE = `
 // ---- Tiny programmatic WASM encoder so bytecode is guaranteed valid ----
@@ -1244,13 +1244,30 @@ export function computeLocalOverall(scores, adaptation) {
   return Math.round(5000 * Math.pow(s, 0.25) * Math.pow(m, 0.3) * Math.pow(mem, 0.15) * Math.pow(g, 0.3) * adaptFactor);
 }
 
+async function computeSequentialProof(nonce, iters = 3000, signal) {
+  if (!nonce || !iters || !window.crypto?.subtle) return "";
+  const enc = new TextEncoder();
+  let hashBuf = new Uint8Array(await window.crypto.subtle.digest("SHA-256", enc.encode(nonce)));
+  for (let i = 1; i <= iters; i++) {
+    if ((i & 255) === 0 && signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    const suffix = enc.encode(`:${i}`);
+    const merged = new Uint8Array(hashBuf.length + suffix.length);
+    merged.set(hashBuf, 0);
+    merged.set(suffix, hashBuf.length);
+    hashBuf = new Uint8Array(await window.crypto.subtle.digest("SHA-256", merged));
+  }
+  return Array.from(hashBuf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
  * Full Thorough Benchmark Execution
  * @param {string} mode - "overall" | "cpu_single" | "cpu_multi" | "memory" | "gpu"
- * @param {object} opts - { cores, getGpuCanvas, onProgress, signal }
+ * @param {object} opts - { cores, getGpuCanvas, onProgress, onStepDone, challenge, signal }
  */
 export async function executeBenchmark(mode, opts) {
-  const { cores, getGpuCanvas, onProgress, signal, capabilities, gpuName, gpuBackend } = opts;
+  const { cores, getGpuCanvas, onProgress, onStepDone, challenge, signal, capabilities, gpuName, gpuBackend } = opts;
   const workers = Math.min(24, Math.max(1, cores || navigator.hardwareConcurrency || 4));
   const hasWebGPU = Boolean(navigator.gpu?.requestAdapter);
 
@@ -1472,6 +1489,7 @@ export async function executeBenchmark(mode, opts) {
         });
       }
 
+      onStepDone?.(step);
       report(i + 1, step, Math.round(((i + 1) / plan.length) * 100));
     }
   } finally {
@@ -1479,6 +1497,11 @@ export async function executeBenchmark(mode, opts) {
       const lose = gl.getExtension("WEBGL_lose_context");
       if (lose) lose.loseContext();
     }
+  }
+
+  let proofHash = "";
+  if (challenge?.nonce) {
+    proofHash = await computeSequentialProof(challenge.nonce, challenge.challenge_iters || 3000, signal);
   }
 
   const adaptation = computeLocalAdaptation({
@@ -1490,5 +1513,5 @@ export async function executeBenchmark(mode, opts) {
     cpuCores: workers,
   });
   scores.overall = computeLocalOverall(scores, adaptation);
-  return { scores, diagnostics, adaptation };
+  return { scores, diagnostics, adaptation, proofHash };
 }
