@@ -503,7 +503,7 @@ async function benchExtremeWasmCrypto(durationMs) {
     round++;
   }
   const sec = Math.max(0.05, (performance.now() - start) / 1000);
-  return { gops: units / sec, checksum: acc };
+  return { gops: (units / 1000) / sec, checksum: acc };
 }
 
 self.onmessage = async (e) => {
@@ -1242,7 +1242,7 @@ async function gpuBenchWebGPUCompute(durationMs, signal, extreme = false) {
     // COUNT floats * ITERS * 4 flops (2 FMAs) per dispatch
     const gflops = (totalDispatches * COUNT * ITERS * 4 / 1e9) / sec;
     if (!verifiedCompute) return null;
-    const mult = extreme ? 28 : 36;
+    const mult = extreme ? 10 : 36;
     return {
       score: clampScore(gflops * mult),
       value: Number(gflops.toFixed(1)),
@@ -1363,7 +1363,7 @@ async function gpuBenchExtremeFp32Burn(gl, durationMs, signal) {
     });
     // ~24 FLOPs per iteration * 256 iters per pixel
     const gflops = (totalDraws * width * height * 256 * 24 / 1e9) / sec;
-    return { score: clampScore(gflops * 42), value: Number(gflops.toFixed(1)), unit: "GFLOPS (2K Burn)" };
+    return { score: clampScore(gflops * 10), value: Number(gflops.toFixed(1)), unit: "GFLOPS (2K Burn)" };
   } finally {
     if (target) target.destroy();
     gl.deleteBuffer(buf);
@@ -1454,7 +1454,7 @@ async function gpuBenchExtremeRaymarch(gl, durationMs, signal) {
       },
     });
     const normFps = (totalDraws / sec) * ((width * height) / (1024 * 640));
-    return { score: clampScore(normFps * 140), value: Number(normFps.toFixed(1)), unit: "FPS (RT/AO)" };
+    return { score: clampScore(normFps * 18), value: Number(normFps.toFixed(1)), unit: "FPS (RT/AO)" };
   } finally {
     if (target) target.destroy();
     gl.deleteBuffer(buf);
@@ -1530,7 +1530,7 @@ async function gpuBenchExtremeVramOverdraw(gl, durationMs, signal) {
       },
     });
     const gpix = (totalDraws * 48 * width * height / 1e9) / sec;
-    return { score: clampScore(gpix * 1450), value: Number(gpix.toFixed(1)), unit: "GPix/s (64L)" };
+    return { score: clampScore(gpix * 1800), value: Number(gpix.toFixed(1)), unit: "GPix/s (48L)" };
   } finally {
     gl.disable(gl.BLEND);
     if (target) target.destroy();
@@ -2085,7 +2085,7 @@ export async function executeBenchmark(mode, opts) {
         } else if (step.key === "extreme_cpu_wasm_crypto") {
           const rs = await runParallelWorkers("extreme_wasm_crypto", workers, 7000, signal);
           const total = rs.reduce((s, r) => s + r.gops, 0);
-          metric = { score: clampScore(total * 260), value: Number(total.toFixed(2)), unit: `GOPS (${workers}T)` };
+          metric = { score: clampScore(total * 650), value: Number(total.toFixed(2)), unit: `GOPS (${workers}T)` };
         } else if (step.key === "extreme_cpu_torture") {
           const WAVES = 5;
           const waveTotals = [];

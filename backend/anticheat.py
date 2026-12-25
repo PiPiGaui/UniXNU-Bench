@@ -140,15 +140,15 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
     if key == "extreme_cpu_fp64":
         return _clamp_score(v * 640.0)
     if key == "extreme_cpu_wasm_crypto":
-        return _clamp_score(v * 260.0)
+        return _clamp_score(v * 650.0)
     if key == "extreme_gpu_fp32_burn":
-        return _clamp_score(v * 42.0)
+        return _clamp_score(v * 10.0)
     if key == "extreme_gpu_raymarch":
-        return _clamp_score(v * 140.0)
+        return _clamp_score(v * 18.0)
     if key == "extreme_gpu_vram_overdraw":
-        return _clamp_score(v * 1450.0)
+        return _clamp_score(v * 1800.0)
     if key == "extreme_gpu_webgpu_tflops":
-        return _clamp_score(v * 28.0)
+        return _clamp_score(v * 10.0)
     # cpu_multi_sustained, extreme_cpu_torture & apple_vsync_compositor have composite formulas -> generous sanity clamp
     return max(80, min(fallback_score, 2000000))
 

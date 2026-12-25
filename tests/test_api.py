@@ -277,9 +277,9 @@ hw.optional.arm.FEAT_SHA3: 1
                 "extreme": 100,  # forged low -> server MUST recompute from raw subtests
                 "subtests": {
                     "extreme_cpu_fp64": {"score": 100, "value": 40.0, "unit": "GFLOPS (20T)"},
-                    "extreme_cpu_wasm_crypto": {"score": 100, "value": 80.0, "unit": "GOPS (20T)"},
-                    "extreme_gpu_fp32_burn": {"score": 100, "value": 800.0, "unit": "GFLOPS (2K Burn)"},
-                    "extreme_gpu_raymarch": {"score": 100, "value": 150.0, "unit": "FPS (RT/AO)"},
+                    "extreme_cpu_wasm_crypto": {"score": 100, "value": 40.0, "unit": "GOPS (20T)"},
+                    "extreme_gpu_fp32_burn": {"score": 100, "value": 3000.0, "unit": "GFLOPS (2K Burn)"},
+                    "extreme_gpu_raymarch": {"score": 100, "value": 1500.0, "unit": "FPS (RT/AO)"},
                 },
             },
         },
