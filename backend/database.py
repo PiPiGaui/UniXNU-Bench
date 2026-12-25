@@ -140,21 +140,22 @@ class Database:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
-            sub_cols = {row["name"] for row in conn.execute("PRAGMA table_info(submissions)").fetchall()}
-            if "board_repo" not in sub_cols:
-                conn.execute("ALTER TABLE submissions ADD COLUMN board_repo TEXT NOT NULL DEFAULT ''")
-            if "board_repo_url" not in sub_cols:
-                conn.execute("ALTER TABLE submissions ADD COLUMN board_repo_url TEXT NOT NULL DEFAULT ''")
-            if "adapted_board" not in sub_cols:
-                conn.execute("ALTER TABLE submissions ADD COLUMN adapted_board TEXT NOT NULL DEFAULT ''")
-            if "verified_hw" not in sub_cols:
-                conn.execute("ALTER TABLE submissions ADD COLUMN verified_hw INTEGER NOT NULL DEFAULT 0")
-            if "probe_source" not in sub_cols:
-                conn.execute("ALTER TABLE submissions ADD COLUMN probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
+            def _ensure_col(table: str, col: str, ddl: str) -> None:
+                cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+                if col not in cols:
+                    try:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+                    except sqlite3.OperationalError as exc:
+                        if "duplicate column name" not in str(exc).lower():
+                            raise
+
+            _ensure_col("submissions", "board_repo", "board_repo TEXT NOT NULL DEFAULT ''")
+            _ensure_col("submissions", "board_repo_url", "board_repo_url TEXT NOT NULL DEFAULT ''")
+            _ensure_col("submissions", "adapted_board", "adapted_board TEXT NOT NULL DEFAULT ''")
+            _ensure_col("submissions", "verified_hw", "verified_hw INTEGER NOT NULL DEFAULT 0")
+            _ensure_col("submissions", "probe_source", "probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw)")
-            ses_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
-            if "unixnu_repos_json" not in ses_cols:
-                conn.execute("ALTER TABLE sessions ADD COLUMN unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
+            _ensure_col("sessions", "unixnu_repos_json", "unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:

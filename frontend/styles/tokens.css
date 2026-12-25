@@ -1,79 +1,66 @@
-/* UniXNU-Bench Design System Tokens — Precision Silicon Telemetry */
+/* UniXNU-Bench Design System — Swiss Minimalist Hardware Lab (Daylight Only) */
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Architectural Paper & Graphite Palette */
+  --bg-base: #f6f6f3;
+  --bg-elevated: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-solid: #ffffff;
+  --bg-subtle: #efefeb;
+  --bg-well: #f4f4f0;
+  --bg-hover: #f7f7f4;
+  --bg-input: #fafaf8;
+  --bg-topbar: rgba(246, 246, 243, 0.86);
+
+  --border-hairline: #e6e6e0;
+  --border-strong: #d3d3cb;
+  --border-focus: #141413;
+
+  --text-primary: #141413;
+  --text-secondary: #565650;
+  --text-muted: #8b8b84;
+
+  /* Precision Accent & Functional Semantics */
+  --accent: #141413;
+  --accent-hover: #2c2c29;
+  --accent-blue: #0a58ca;
+  --accent-blue-soft: #eef4ff;
+  --accent-blue-border: #c7dcff;
+
+  --ok-text: #166534;
+  --ok-bg: #eefbf3;
+  --ok-border: #bfe8ce;
+
+  --warn-text: #9a3412;
+  --warn-bg: #fff6ed;
+  --warn-border: #f8d5b3;
+
+  --danger-text: #991b1b;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+
+  --bar-track: #ecece6;
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.03), 0 6px 20px -14px rgba(20, 20, 19, 0.08);
+  --shadow-pill: 0 1px 2px rgba(20, 20, 19, 0.07), 0 1px 1px rgba(20, 20, 19, 0.04);
+  --shadow-modal: 0 24px 64px -20px rgba(20, 20, 19, 0.24), 0 2px 8px rgba(20, 20, 19, 0.06);
 
   --radius-xs: 6px;
   --radius-sm: 10px;
   --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-lg: 18px;
   --radius-pill: 999px;
 
-  --accent-overall: #3b82f6;
-  --accent-overall-2: #6366f1;
-  --accent-single: #f59e0b;
-  --accent-multi: #10b981;
-  --accent-memory: #a855f7;
-  --accent-gpu: #06b6d4;
-
-  --os-macos: #818cf8;
-  --os-ipados: #38bdf8;
-  --os-ios: #fb7185;
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-base: #07090f;
-  --bg-elevated: #0d111a;
-  --bg-card: rgba(15, 20, 31, 0.86);
-  --bg-card-solid: #0f141f;
-  --bg-hover: rgba(255, 255, 255, 0.045);
-  --bg-subtle: rgba(255, 255, 255, 0.03);
-  --bg-input: rgba(10, 14, 23, 0.9);
-  --bg-topbar: rgba(7, 9, 15, 0.78);
-
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --border-glow: rgba(56, 189, 248, 0.32);
-
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-
-  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset, 0 14px 40px -18px rgba(0, 0, 0, 0.72);
-  --shadow-dock: 0 20px 50px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(56, 189, 248, 0.28);
-  --grid-line: rgba(148, 163, 184, 0.045);
-  --bar-track: rgba(255, 255, 255, 0.06);
-  --code-bg: #080b12;
-}
-
-[data-theme="light"] {
-  color-scheme: light;
-  --bg-base: #f4f6fa;
-  --bg-elevated: #ffffff;
-  --bg-card: rgba(255, 255, 255, 0.92);
-  --bg-card-solid: #ffffff;
-  --bg-hover: rgba(15, 23, 42, 0.035);
-  --bg-subtle: rgba(15, 23, 42, 0.03);
-  --bg-input: #f8fafc;
-  --bg-topbar: rgba(244, 246, 250, 0.84);
-
-  --border-hairline: rgba(15, 23, 42, 0.085);
-  --border-strong: rgba(15, 23, 42, 0.15);
-  --border-glow: rgba(59, 130, 246, 0.35);
-
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -18px rgba(15, 23, 42, 0.14);
-  --shadow-dock: 0 18px 42px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(59, 130, 246, 0.25);
-  --grid-line: rgba(15, 23, 42, 0.035);
-  --bar-track: rgba(15, 23, 42, 0.07);
-  --code-bg: #0f172a;
+  /* Calibrated Apple-style motion curves */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 160ms;
+  --t-med: 260ms;
+  --t-slow: 460ms;
 }
 
 *,
@@ -82,7 +69,8 @@
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   min-height: 100%;
@@ -93,6 +81,7 @@ html, body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 a {
@@ -100,7 +89,10 @@ a {
   text-decoration: none;
 }
 
-button, input, select, textarea {
+button,
+input,
+select,
+textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
@@ -116,4 +108,14 @@ button, input, select, textarea {
 
 .hidden {
   display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

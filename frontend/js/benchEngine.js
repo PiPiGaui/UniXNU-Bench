@@ -625,15 +625,15 @@ async function gpuBenchRaymarch3D(gl, durationMs, signal) {
         if (h < 0.0015 || t > 14.0) break;
         t += h;
       }
-      vec3 col = mix(vec3(0.03, 0.05, 0.11), vec3(0.08, 0.14, 0.28), uv.y);
+      vec3 col = mix(vec3(0.08, 0.10, 0.14), vec3(0.16, 0.21, 0.29), uv.y);
       if (t < 14.0) {
         vec3 pos = ro + rd * t;
         vec3 n = calcNormal(pos);
         vec3 l = normalize(vec3(0.6, 0.85, 0.55));
         float diff = max(dot(n, l), 0.0);
-        float spec = pow(max(dot(reflect(-l, n), -rd), 0.0), 32.0);
+        float spec = pow(max(dot(reflect(-l, n), -rd), 0.0), 36.0);
         float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-        col = vec3(0.12, 0.42, 0.92) * diff + vec3(0.65, 0.92, 1.0) * spec + vec3(0.45, 0.35, 0.95) * fres * 0.65;
+        col = vec3(0.12, 0.36, 0.78) * diff + vec3(0.88, 0.93, 1.0) * spec + vec3(0.35, 0.52, 0.82) * fres * 0.5;
       }
       gl_FragColor = vec4(pow(col, vec3(0.85)), 1.0);
     }
@@ -925,10 +925,10 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
 }
 
 async function gpuBenchPsoCompile(gl, signal) {
-  // Compiles 10 distinct complex fragment shaders to expose slow/broken Metal or SPIR-V/ir3 translators
+  // Compiles 16 distinct complex fragment shaders to expose slow/broken Metal or SPIR-V/ir3 translators
   const start = performance.now();
   let compiled = 0;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 16; i++) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const fs = `
       precision highp float;
@@ -966,16 +966,17 @@ async function gpuBenchPsoCompile(gl, signal) {
 }
 
 async function benchVsyncCompositor(signal, previewContainer) {
-  // Stress GPU layer compositor (CoreAnimation / WindowServer) visibly so browser never throttles rAF
+  // Stress GPU layer compositor (CoreAnimation / WindowServer) visibly over 240 frames so sustained pacing is measured
   const host = document.createElement("div");
   host.style.cssText = previewContainer
-    ? "position:relative;width:100%;height:196px;overflow:hidden;background:radial-gradient(circle at 50% 50%,#0f172a,#04070f);"
-    : "position:fixed;right:16px;bottom:16px;width:220px;height:120px;overflow:hidden;border-radius:10px;background:#04070f;pointer-events:none;z-index:30;";
+    ? "position:relative;width:100%;height:204px;overflow:hidden;background:#f4f4f0;"
+    : "position:fixed;right:16px;bottom:16px;width:220px;height:120px;overflow:hidden;border-radius:10px;background:#f4f4f0;border:1px solid #d3d3cb;pointer-events:none;z-index:30;";
   const layers = [];
+  const palette = ["#141413", "#0a58ca", "#3f3f3c", "#5a7fb8", "#787872"];
   for (let i = 0; i < 64; i++) {
     const el = document.createElement("div");
-    const hue = (i * 5) % 360;
-    el.style.cssText = `position:absolute;width:24px;height:24px;border-radius:7px;background:hsla(${hue},85%,62%,0.75);will-change:transform,opacity;`;
+    const color = palette[i % palette.length];
+    el.style.cssText = `position:absolute;width:20px;height:20px;border-radius:5px;background:${color};will-change:transform,opacity;`;
     host.appendChild(el);
     layers.push(el);
   }
@@ -989,21 +990,21 @@ async function benchVsyncCompositor(signal, previewContainer) {
     await new Promise((resolve, reject) => {
       let frame = 0;
       const w = host.clientWidth || 300;
-      const h = host.clientHeight || 180;
+      const h = host.clientHeight || 190;
       function tick(now) {
         if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
         const dt = now - last;
         last = now;
-        if (frame > 5 && dt > 0 && dt < 200) deltas.push(dt);
+        if (frame > 8 && dt > 0 && dt < 200) deltas.push(dt);
         for (let i = 0; i < layers.length; i++) {
-          const ang = frame * 0.09 + i * 0.24;
-          const x = w * 0.5 - 12 + Math.cos(ang) * (w * 0.36);
-          const y = h * 0.5 - 12 + Math.sin(ang * 1.4) * (h * 0.34);
-          layers[i].style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) rotate(${(ang * 40).toFixed(0)}deg)`;
-          layers[i].style.opacity = String(0.35 + 0.65 * Math.abs(Math.sin(ang)));
+          const ang = frame * 0.065 + i * 0.24;
+          const x = w * 0.5 - 10 + Math.cos(ang) * (w * 0.36);
+          const y = h * 0.5 - 10 + Math.sin(ang * 1.35) * (h * 0.34);
+          layers[i].style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) rotate(${(ang * 36).toFixed(0)}deg)`;
+          layers[i].style.opacity = String(0.28 + 0.65 * Math.abs(Math.sin(ang)));
         }
         frame++;
-        if (frame >= 75) return resolve();
+        if (frame >= 240) return resolve();
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
@@ -1039,7 +1040,7 @@ async function benchVsyncCompositor(signal, previewContainer) {
 async function benchStorageIO(signal) {
   // Real persistent storage write + readback test (OPFS preferred -> IndexedDB fallback)
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-  const SIZE = 8 * 1024 * 1024; // 8 MiB payload written & read twice = 32 MiB I/O
+  const SIZE = 8 * 1024 * 1024; // 8 MiB payload written & read 4 times = 64 MiB real I/O
   const payload = new Uint8Array(SIZE);
   for (let i = 0; i < SIZE; i += 257) payload[i] = (i * 31) & 255;
 
@@ -1049,7 +1050,8 @@ async function benchStorageIO(signal) {
       const root = await navigator.storage.getDirectory();
       const handle = await root.getFileHandle("unixnu_bench_io.tmp", { create: true });
       const start = performance.now();
-      for (let pass = 0; pass < 2; pass++) {
+      const PASSES = 4;
+      for (let pass = 0; pass < PASSES; pass++) {
         if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
         const writable = await handle.createWritable();
         await writable.write(payload);
@@ -1060,7 +1062,7 @@ async function benchStorageIO(signal) {
       }
       const sec = Math.max(0.02, (performance.now() - start) / 1000);
       await root.removeEntry("unixnu_bench_io.tmp").catch(() => {});
-      const mbps = (SIZE * 4 / (1024 * 1024)) / sec;
+      const mbps = (SIZE * PASSES * 2 / (1024 * 1024)) / sec;
       return { score: clampScore(mbps * 14, 40000), value: Number(mbps.toFixed(0)), unit: "MB/s (OPFS)" };
     }
   } catch (err) {
@@ -1106,7 +1108,7 @@ async function benchAudioDsp(signal) {
   if (!OfflineCtx) return { score: 300, value: 0, unit: "x RT (No Audio)" };
 
   const sampleRate = 48000;
-  const durationSec = 6;
+  const durationSec = 18;
   const ctx = new OfflineCtx(2, sampleRate * durationSec, sampleRate);
   const comp = ctx.createDynamicsCompressor();
   comp.connect(ctx.destination);
@@ -1252,7 +1254,7 @@ export async function executeBenchmark(mode, opts) {
       { cat: "cpu_multi", key: "cpu_multi_fp64", zh: `CPU 多核 · 全核 FP64 矩阵 (${workers}T)`, en: `CPU ${workers}T · FP64 GEMM` },
       { cat: "cpu_multi", key: "cpu_multi_raytrace", zh: `CPU 多核 · 全核光线追踪 (${workers}T)`, en: `CPU ${workers}T · Tiled Raytracing` },
       { cat: "cpu_multi", key: "cpu_multi_compress", zh: `CPU 多核 · 全核并行压缩 (${workers}T)`, en: `CPU ${workers}T · Parallel LZ77` },
-      { cat: "cpu_multi", key: "cpu_multi_sustained", zh: `ArmCpu 稳态 · 3 波持续压力与降频检测 (${workers}T)`, en: `ArmCpu · 3-Wave Sustained Stability (${workers}T)` },
+      { cat: "cpu_multi", key: "cpu_multi_sustained", zh: `ArmCpu 调度与稳态 · 5 波 12.5 秒全核持续压测 (${workers}T)`, en: `Scheduler & Thermal · 5-Wave 12.5s Sustained (${workers}T)` },
     );
   }
   if (mode === "overall" || mode === "memory") {
@@ -1268,7 +1270,7 @@ export async function executeBenchmark(mode, opts) {
   }
   if (mode === "overall" || mode === "gpu") {
     plan.push(
-      { cat: "gpu", key: "gpu_pso_compile", zh: "Metal 管线 · 10 组着色器 PSO 编译延迟", en: "Metal/GL · Shader PSO Compile Latency" },
+      { cat: "gpu", key: "gpu_pso_compile", zh: "Metal 管线 · 16 组着色器 PSO 编译延迟", en: "Metal/GL · 16-Shader PSO Compile Latency" },
       { cat: "gpu", key: "gpu_shader_fp32", zh: "Metal / GPU · FP32 复杂着色器算力", en: "GPU · FP32 Fractal Shader ALU" },
       { cat: "gpu", key: "gpu_raymarch_3d", zh: "Metal / GPU · 3D 光线步进实时光照", en: "GPU · 3D SDF Raymarching Scene" },
       { cat: "gpu", key: "gpu_geometry_tris", zh: "Metal / GPU · 15 万三角形 3D 网格", en: "GPU · 150K Triangle 3D Mesh" },
@@ -1283,25 +1285,25 @@ export async function executeBenchmark(mode, opts) {
   const scores = { cpu_single: null, cpu_multi: null, memory: null, gpu: null, overall: null, subtests: {} };
   const bucket = { cpu_single: [], cpu_multi: [], memory: [], gpu: [] };
   const completedFeed = [];
-  const diagnostics = { cacheStaircase: null, thermalStabilityPct: null, workers };
+  const diagnostics = { cacheStaircase: null, thermalStabilityPct: null, schedulerBalancePct: null, sustainedWaves: [], workers };
 
   let gl = null;
   let glCanvas = null;
 
-  const report = (idx, step, pctOverride) => {
+  const report = (idx, step, pctOverride, extra = {}) => {
     const pct = pctOverride !== undefined ? pctOverride : Math.min(99, Math.max(2, Math.round((idx / plan.length) * 100)));
     onProgress?.({
       stage: step.cat,
       stepIndex: idx + 1,
       stepTotal: plan.length,
       stepKey: step.key,
-      stepZh: step.zh,
-      stepEn: step.en,
+      stepZh: extra.stepZh || step.zh,
+      stepEn: extra.stepEn || step.en,
       isGpuLive: step.cat === "gpu" && step.key !== "gpu_webgpu_compute",
       pct,
       scores: { ...scores },
       feed: [...completedFeed],
-      diagnostics: { ...diagnostics },
+      diagnostics: { ...diagnostics, sustainedWaves: [...diagnostics.sustainedWaves] },
     });
   };
 
@@ -1312,78 +1314,95 @@ export async function executeBenchmark(mode, opts) {
 
       let metric = null;
 
+      // ---- CPU SINGLE (3.0–3.2s each to test XNU prime-core pinning & boost sustain) ----
       if (step.key === "cpu_int_sieve") {
-        const r = await runWorker("int_sieve", 1300, signal);
+        const r = await runWorker("int_sieve", 3000, signal);
         metric = { score: clampScore(r.mops * 1.4, 50000), value: Number(r.mops.toFixed(1)), unit: "MOPS" };
       } else if (step.key === "cpu_fp64_gemm") {
-        const r = await runWorker("fp64_gemm", 1350, signal);
+        const r = await runWorker("fp64_gemm", 3200, signal);
         metric = { score: clampScore(r.gflops * 1680, 50000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
       } else if (step.key === "cpu_fp32_nbody") {
-        const r = await runWorker("fp32_nbody", 1300, signal);
+        const r = await runWorker("fp32_nbody", 3000, signal);
         metric = { score: clampScore(r.gflops * 580, 50000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
       } else if (step.key === "cpu_wasm_native") {
-        const r = await runWorker("wasm_native", 1300, signal);
+        const r = await runWorker("wasm_native", 3000, signal);
         metric = { score: clampScore(r.mops * 0.46, 50000), value: Number(r.mops.toFixed(0)), unit: r.usedWasm ? "MOPS (WASM)" : "MOPS" };
       } else if (step.key === "cpu_crypto_aes_sha") {
-        const r = await runWorker("crypto", 1350, signal);
+        const r = await runWorker("crypto", 3200, signal);
         metric = { score: clampScore(r.mbps * 1.8, 50000), value: Number(r.mbps.toFixed(0)), unit: "MB/s" };
       } else if (step.key === "cpu_compress_json") {
-        const r = await runWorker("compress_json", 1300, signal);
+        const r = await runWorker("compress_json", 3000, signal);
         metric = { score: clampScore(r.mbps * 4.9, 50000), value: Number(r.mbps.toFixed(1)), unit: "MB/s" };
       } else if (step.key === "cpu_raytrace_1t") {
-        const r = await runWorker("raytrace", 1350, signal);
+        const r = await runWorker("raytrace", 3200, signal);
         metric = { score: clampScore(r.mrays * 105, 50000), value: Number(r.mrays.toFixed(2)), unit: "MRays/s" };
       }
 
-      // ---- CPU MULTI ----
+      // ---- CPU MULTI & SCHEDULER (3.6s each + 5-wave 12.5s sustained stress) ----
       else if (step.key === "cpu_multi_int_crypto") {
-        const rs = await runParallelWorkers("wasm_native", workers, 1500, signal);
+        const rs = await runParallelWorkers("wasm_native", workers, 3600, signal);
         const total = rs.reduce((s, r) => s + r.mops, 0);
         metric = { score: clampScore(total * 0.24), value: Number((total / 1000).toFixed(2)), unit: `GOPS (${workers}T)` };
       } else if (step.key === "cpu_multi_fp64") {
-        const rs = await runParallelWorkers("fp64_gemm", workers, 1550, signal);
+        const rs = await runParallelWorkers("fp64_gemm", workers, 3600, signal);
         const total = rs.reduce((s, r) => s + r.gflops, 0);
         metric = { score: clampScore(total * 620), value: Number(total.toFixed(2)), unit: `GFLOPS (${workers}T)` };
       } else if (step.key === "cpu_multi_raytrace") {
-        const rs = await runParallelWorkers("raytrace", workers, 1550, signal);
+        const rs = await runParallelWorkers("raytrace", workers, 3600, signal);
         const total = rs.reduce((s, r) => s + r.mrays, 0);
         metric = { score: clampScore(total * 68), value: Number(total.toFixed(1)), unit: `MRays/s (${workers}T)` };
       } else if (step.key === "cpu_multi_compress") {
-        const rs = await runParallelWorkers("compress_json", workers, 1500, signal);
+        const rs = await runParallelWorkers("compress_json", workers, 3600, signal);
         const total = rs.reduce((s, r) => s + r.mbps, 0);
         metric = { score: clampScore(total * 6.5), value: Number(total.toFixed(0)), unit: `MB/s (${workers}T)` };
       } else if (step.key === "cpu_multi_sustained") {
-        // 3 consecutive waves to expose thermal throttling / sustained stability
-        const w1 = await runParallelWorkers("fp32_nbody", workers, 950, signal);
-        const w2 = await runParallelWorkers("fp32_nbody", workers, 950, signal);
-        const w3 = await runParallelWorkers("fp32_nbody", workers, 950, signal);
-        const r1 = w1.reduce((s, r) => s + r.gflops, 0);
-        const r2 = w2.reduce((s, r) => s + r.gflops, 0);
-        const r3 = w3.reduce((s, r) => s + r.gflops, 0);
-        const avg = (r1 + r2 + r3) / 3;
-        const stability = Math.min(100, Math.round((Math.min(r2, r3) / Math.max(r1, 0.001)) * 100));
+        // 5 consecutive 2.5s waves (12.5s continuous load) to expose XNU scheduler balance, DVFS ramp & thermal throttling
+        const WAVES = 5;
+        const waveTotals = [];
+        const balanceRatios = [];
+        for (let w = 0; w < WAVES; w++) {
+          const fracPct = Math.min(99, Math.round(((i + w / WAVES) / plan.length) * 100));
+          report(i, step, fracPct, {
+            stepZh: `ArmCpu 调度与稳态 · 第 ${w + 1}/${WAVES} 波全核持续压测 (${workers}T)`,
+            stepEn: `Scheduler & Thermal · Wave ${w + 1}/${WAVES} Sustained (${workers}T)`,
+          });
+          const wr = await runParallelWorkers("fp32_nbody", workers, 2500, signal);
+          const vals = wr.map((r) => r.gflops).sort((a, b) => a - b);
+          const total = vals.reduce((s, v) => s + v, 0);
+          waveTotals.push(Number(total.toFixed(2)));
+          const median = vals[Math.floor(vals.length / 2)] || 0.001;
+          const top = vals[vals.length - 1] || 0.001;
+          balanceRatios.push(Math.min(1, median / top));
+          diagnostics.sustainedWaves = [...waveTotals];
+        }
+        const avg = waveTotals.reduce((s, v) => s + v, 0) / waveTotals.length;
+        const peakEarly = Math.max(waveTotals[0], waveTotals[1] || waveTotals[0], 0.001);
+        const tailLate = Math.min(waveTotals[waveTotals.length - 1], waveTotals[waveTotals.length - 2] || waveTotals[waveTotals.length - 1]);
+        const stability = Math.min(100, Math.round((tailLate / peakEarly) * 100));
+        const balancePct = Math.min(100, Math.round((balanceRatios.reduce((s, v) => s + v, 0) / balanceRatios.length) * 100));
         diagnostics.thermalStabilityPct = stability;
+        diagnostics.schedulerBalancePct = balancePct;
         metric = { score: clampScore(avg * 450), value: stability, unit: `% (${avg.toFixed(1)} GF)` };
       }
 
-      // ---- MEMORY & CACHE ----
+      // ---- MEMORY, CACHE & I/O (3.0–3.6s each) ----
       else if (step.key === "mem_seq_read") {
-        const r = await runWorker("mem_read", 1350, signal);
+        const r = await runWorker("mem_read", 3000, signal);
         metric = { score: clampScore(r.gbs * 185, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_seq_write") {
-        const r = await runWorker("mem_write", 1350, signal);
+        const r = await runWorker("mem_write", 3000, signal);
         metric = { score: clampScore(r.gbs * 165, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_stream_triad") {
-        const r = await runWorker("mem_triad", 1450, signal);
+        const r = await runWorker("mem_triad", 3200, signal);
         metric = { score: clampScore(r.gbs * 210, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_cache_staircase") {
-        const r = await runWorker("cache_staircase", 1700, signal);
+        const r = await runWorker("cache_staircase", 3600, signal);
         diagnostics.cacheStaircase = r;
         const dramScore = clampScore(420000 / Math.max(r.dram_32m, 14), 100000);
         metric = { score: dramScore, value: r.dram_32m, unit: "ns (32M DRAM)" };
       } else if (step.key === "mem_multi_bw") {
         const mw = Math.min(8, Math.max(2, workers));
-        const rs = await runParallelWorkers("mem_triad", mw, 1400, signal);
+        const rs = await runParallelWorkers("mem_triad", mw, 3400, signal);
         const total = rs.reduce((s, r) => s + r.gbs, 0);
         metric = { score: clampScore(total * 85, 100000), value: Number(total.toFixed(1)), unit: `GB/s (${mw}T)` };
       } else if (step.key === "apple_storage_io") {
@@ -1392,10 +1411,10 @@ export async function executeBenchmark(mode, opts) {
         metric = await benchAudioDsp(signal);
       }
 
-      // ---- GPU & COMPOSITOR ----
+      // ---- GPU & COMPOSITOR (3.4–4.0s sustained each + 240-frame VSync) ----
       else if (step.cat === "gpu") {
         if (step.key === "gpu_webgpu_compute") {
-          metric = await gpuBenchWebGPUCompute(1500, signal);
+          metric = await gpuBenchWebGPUCompute(3600, signal);
         } else if (step.key === "apple_vsync_compositor") {
           const previewWrap = getGpuCanvas ? getGpuCanvas()?.parentElement : null;
           const vs = await benchVsyncCompositor(signal, previewWrap);
@@ -1411,10 +1430,10 @@ export async function executeBenchmark(mode, opts) {
           }
           if (gl) {
             if (step.key === "gpu_pso_compile") metric = await gpuBenchPsoCompile(gl, signal);
-            else if (step.key === "gpu_shader_fp32") metric = await gpuBenchFractalAlu(gl, 1650, signal);
-            else if (step.key === "gpu_raymarch_3d") metric = await gpuBenchRaymarch3D(gl, 1850, signal);
-            else if (step.key === "gpu_geometry_tris") metric = await gpuBenchGeometryTris(gl, 1650, signal);
-            else if (step.key === "gpu_texture_fill") metric = await gpuBenchTextureFill(gl, 1550, signal);
+            else if (step.key === "gpu_shader_fp32") metric = await gpuBenchFractalAlu(gl, 3600, signal);
+            else if (step.key === "gpu_raymarch_3d") metric = await gpuBenchRaymarch3D(gl, 4000, signal);
+            else if (step.key === "gpu_geometry_tris") metric = await gpuBenchGeometryTris(gl, 3600, signal);
+            else if (step.key === "gpu_texture_fill") metric = await gpuBenchTextureFill(gl, 3400, signal);
           }
         }
       }

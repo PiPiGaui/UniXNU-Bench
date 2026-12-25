@@ -32,11 +32,11 @@ const TEXT = {
     publishing: "正在上传…",
     published: "已发布到排行榜！",
     hintByMode: {
-      overall: "完整 25–26 项真实测试（CPU / 加密 / 4 级缓存 / 存储 / 音频 / Metal PSO / 3D GPU / VSync 合成）· 约 38 秒",
-      cpu_single: "7 项单核深度测试（素数筛 / FP64 矩阵 / N-Body / WASM / AES+SHA / 压缩 / 光追）· 约 9 秒",
-      cpu_multi: "5 项全核压测（并发计算 / 全核光追 / 3 波持续稳态与降频检测）· 约 9 秒",
-      memory: "7 项内存与 I/O 测试（64M 读/写 / Triad / 4 级缓存延迟 / 多核带宽 / 存储读写 / 音频 DSP）· 约 9 秒",
-      gpu: "6–7 项 Metal & 合成测试（PSO 编译 / FP32 着色器 / 3D 光线步进 / 15 万三角形 / 填充率 / VSync 帧稳 / WebGPU）· 约 10 秒",
+      overall: "完整 25–26 项深度调度压测（每项 3–4 秒 + 5 波 12.5 秒全核稳态 · CPU / 缓存 / 存储 / 音频 / Metal / VSync）· 约 100 秒",
+      cpu_single: "7 项单核深度测试（每项 3 秒，检验大小核调度锁核与峰值持续睿频）· 约 22 秒",
+      cpu_multi: "5 项全核与调度压测（每项 3.6 秒 + 5 波 12.5 秒持续稳态与核间均衡度）· 约 28 秒",
+      memory: "7 项内存与 I/O 深度测试（每项 3 秒+ · 4 级缓存阶梯 / 多核带宽 / 64M 存储 / 音频 DSP）· 约 22 秒",
+      gpu: "6–7 项 Metal 与合成深度压测（16 组 PSO / 4 秒 3D 光线步进 / 240 帧 VSync 稳态 / WebGPU）· 约 26 秒",
     },
     allOs: "全部",
     searchPlaceholder: "搜索机型、SoC 或提交者…",
@@ -87,11 +87,11 @@ const TEXT = {
     publishing: "Publishing…",
     published: "Published to Leaderboard!",
     hintByMode: {
-      overall: "Full 21–22 workloads (CPU 1T/NT + WASM + Crypto + 4-Tier Cache + 3D GPU) · ~32s",
-      cpu_single: "7 Single-Core tests (Prime / FP64 GEMM / N-Body / WASM / AES+SHA / LZ77 / Raytrace) · ~9s",
-      cpu_multi: "5 Multi-Core tests (All-Core Compute / Raytrace / 3-Wave Thermal Stability) · ~9s",
-      memory: "5 Memory & Cache tests (64M Read/Write / Triad / L1-L2-L3-DRAM Latency / Multi-BW) · ~7s",
-      gpu: "4–5 Live GPU tests (FP32 Shader / 3D SDF Raymarch / 150K Tris / Fillrate / WebGPU) · ~8s",
+      overall: "Full 25–26 sustained scheduler workloads (3–4s each + 5-wave 12.5s thermal stress) · ~100s",
+      cpu_single: "7 Single-Core sustained tests (3s each · prime-core scheduler pinning & boost sustain) · ~22s",
+      cpu_multi: "5 Multi-Core & scheduler tests (3.6s each + 5-wave 12.5s sustained stability & balance) · ~28s",
+      memory: "7 Memory, Cache & I/O tests (3s+ each · L1-L2-L3-DRAM staircase / Multi-BW / 64M Storage / Audio) · ~22s",
+      gpu: "6–7 Sustained GPU & Metal tests (16-Shader PSO / 4s 3D SDF / 240-Frame VSync / WebGPU) · ~26s",
     },
     allOs: "All",
     searchPlaceholder: "Search device, SoC, or submitter…",
@@ -121,11 +121,11 @@ const TEXT = {
 };
 
 const MODES = [
-  { id: "overall", key: "modeOverall", accent: "#3b82f6", grad: "linear-gradient(90deg, #2563eb, #38bdf8)" },
-  { id: "cpu_single", key: "modeSingle", accent: "#f59e0b", grad: "linear-gradient(90deg, #d97706, #fbbf24)" },
-  { id: "cpu_multi", key: "modeMulti", accent: "#10b981", grad: "linear-gradient(90deg, #059669, #34d399)" },
-  { id: "memory", key: "modeMemory", accent: "#a855f7", grad: "linear-gradient(90deg, #7c3aed, #c084fc)" },
-  { id: "gpu", key: "modeGpu", accent: "#06b6d4", grad: "linear-gradient(90deg, #0891b2, #22d3ee)" },
+  { id: "overall", key: "modeOverall", accent: "#0a58ca", grad: "#141413" },
+  { id: "cpu_single", key: "modeSingle", accent: "#0a58ca", grad: "#141413" },
+  { id: "cpu_multi", key: "modeMulti", accent: "#0a58ca", grad: "#141413" },
+  { id: "memory", key: "modeMemory", accent: "#0a58ca", grad: "#141413" },
+  { id: "gpu", key: "modeGpu", accent: "#0a58ca", grad: "#141413" },
 ];
 
 const SUBTEST_LABELS = {
@@ -317,7 +317,7 @@ function renderHwDrawer(det) {
       <div class="hw-group">
         <div class="hw-group-title">Display &amp; Video Codecs</div>
         <div class="hw-kv"><span>Physical Resolution</span><span class="num">${d.physWidth || 0}×${d.physHeight || 0} (${d.dpr || 1}x)</span></div>
-        <div class="hw-kv"><span>Measured Refresh</span><span class="num" style="color:#38bdf8">${d.refreshHz || 60} Hz</span></div>
+        <div class="hw-kv"><span>Measured Refresh</span><span class="num" style="color:var(--accent-blue);font-weight:600">${d.refreshHz || 60} Hz</span></div>
         <div class="hw-kv"><span>Color Gamut / HDR</span><span>${escapeHtml(d.colorGamut || "sRGB")} · ${d.hdr ? "HDR ✓" : "SDR"}</span></div>
         <div class="hw-kv"><span>Touch Points</span><span class="num">${d.touchPoints || 0}</span></div>
         <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:5px">
@@ -427,32 +427,72 @@ function renderDetectBar() {
   `;
 }
 
+function renderWaveStripHtml(waves, stabilityPct, balancePct) {
+  if (!waves || !waves.length) return "";
+  const peak = Math.max(0.1, ...waves);
+  return `
+    <div class="wave-strip">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span class="field-label" style="margin:0">${state.lang === "zh" ? "5 波全核持续调度与稳态曲线（12.5s）" : "5-Wave Sustained Scheduler & Thermal Curve (12.5s)"}</span>
+        <span class="mono" style="font-size:11.5px;color:var(--text-secondary)">
+          ${stabilityPct ? `${state.lang === "zh" ? "稳态保持" : "Stability"} <strong>${stabilityPct}%</strong>` : ""}
+          ${balancePct ? ` · ${state.lang === "zh" ? "核间均衡" : "Sched Balance"} <strong>${balancePct}%</strong>` : ""}
+        </span>
+      </div>
+      <div class="wave-bars">
+        ${Array.from({ length: 5 }, (_, idx) => {
+          const val = waves[idx];
+          const hPct = val ? Math.max(14, Math.round((val / peak) * 100)) : 0;
+          return `
+            <div class="wave-col">
+              <div class="wave-bar-track">
+                <div class="wave-bar-fill" style="height:${hPct}%;opacity:${val ? 1 : 0.15}"></div>
+              </div>
+              <div class="wave-lbl mono">
+                <span>W${idx + 1}</span>
+                <span>${val ? `${val}` : "—"}</span>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>
+    </div>
+  `;
+}
+
 function renderStudioBody() {
   if (state.phase === "running") {
-    const r = 58;
+    const r = 30;
     const circ = 2 * Math.PI * r;
     const stages = state.selectedMode === "overall" ? ["cpu_single", "cpu_multi", "memory", "gpu"] : [state.selectedMode];
 
     return `
-      <div class="progress-stage" style="max-width:820px">
-        <div class="ring-wrap">
-          <svg class="ring-svg" width="136" height="136" viewBox="0 0 136 136">
-            <defs>
-              <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#38bdf8" />
-                <stop offset="100%" stop-color="#818cf8" />
-              </linearGradient>
-            </defs>
-            <circle class="ring-track" cx="68" cy="68" r="${r}" />
-            <circle id="ring-fill" class="ring-fill" cx="68" cy="68" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * 0.96).toFixed(1)}" />
-          </svg>
-          <div class="ring-text">
-            <span id="ring-pct" class="ring-pct num">2%</span>
-            <span id="ring-counter" class="ring-label mono">1/—</span>
+      <div class="progress-stage">
+        <div class="run-header">
+          <div class="run-header-left">
+            <div class="ring-wrap">
+              <svg class="ring-svg" width="72" height="72" viewBox="0 0 72 72">
+                <circle class="ring-track" cx="36" cy="36" r="${r}" />
+                <circle id="ring-fill" class="ring-fill" cx="36" cy="36" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * 0.98).toFixed(1)}" />
+              </svg>
+              <div class="ring-text">
+                <span id="ring-pct" class="ring-pct num">2%</span>
+                <span id="ring-counter" class="ring-label mono">1/—</span>
+              </div>
+            </div>
+            <div class="run-step-meta">
+              <span id="live-stage-kicker" class="run-step-kicker">${state.lang === "zh" ? "正在执行深度调度压测" : "Running Sustained Benchmark"}</span>
+              <span id="live-step-title" class="run-step-title">${state.lang === "zh" ? "正在初始化测试线程…" : "Initializing benchmark workloads…"}</span>
+            </div>
+          </div>
+          <div class="run-header-right">
+            <span id="live-clock" class="run-clock mono num">00:00</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-stop-bench">${L("stopBtn")}</button>
           </div>
         </div>
 
-        <div id="live-step-title" style="font-size:15px;font-weight:700">Initializing benchmark workloads…</div>
+        <div class="run-progress-bar">
+          <div id="run-progress-fill" class="run-progress-fill"></div>
+        </div>
 
         <div class="stage-pills" id="stage-pills">
           ${stages
@@ -467,6 +507,8 @@ function renderStudioBody() {
             .join("")}
         </div>
 
+        <div id="live-wave-slot" style="width:100%"></div>
+
         <div id="live-grid" class="live-grid">
           <div id="gpu-canvas-wrap" class="gpu-preview-card hidden">
             <div class="gpu-preview-head">
@@ -476,11 +518,9 @@ function renderStudioBody() {
             <canvas id="live-gpu-canvas" width="640" height="400"></canvas>
           </div>
           <div id="live-feed" class="live-feed">
-            <div style="color:var(--text-muted);font-size:12px;padding:12px 4px">Waiting for first subtest result…</div>
+            <div style="color:var(--text-muted);font-size:12px;padding:12px 2px">${state.lang === "zh" ? "等待首项子测试完成（每项持续 3–4 秒以检验调度与稳态）…" : "Waiting for first sustained subtest result (3–4s per stage)…"}</div>
           </div>
         </div>
-
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-stop-bench">${L("stopBtn")}</button>
       </div>
     `;
   }
@@ -493,28 +533,33 @@ function renderStudioBody() {
     const subEntries = Object.entries(sc.subtests || {});
     const maxSub = Math.max(1, ...subEntries.map(([, v]) => v.score || 0));
 
+    const multiSub = [
+      diag.thermalStabilityPct ? `${L("stabilityLabel")} ${diag.thermalStabilityPct}%` : "",
+      diag.schedulerBalancePct ? `${state.lang === "zh" ? "均衡" : "Bal"} ${diag.schedulerBalancePct}%` : "",
+    ].filter(Boolean).join(" · ");
+
     const axisCards = [
-      { id: "cpu_single", label: L("modeSingle"), val: sc.cpu_single, color: "#f59e0b" },
-      { id: "cpu_multi", label: L("modeMulti"), val: sc.cpu_multi, color: "#10b981", sub: diag.thermalStabilityPct ? `${L("stabilityLabel")} ${diag.thermalStabilityPct}%` : "" },
-      { id: "memory", label: L("modeMemory"), val: sc.memory, color: "#a855f7", sub: sc.subtests?.mem_seq_read ? `Read ${sc.subtests.mem_seq_read.value} GB/s` : "" },
-      { id: "gpu", label: L("modeGpu"), val: sc.gpu, color: "#06b6d4", sub: sc.subtests?.gpu_raymarch_3d ? `3D ${sc.subtests.gpu_raymarch_3d.value} FPS` : "" },
+      { id: "cpu_single", label: L("modeSingle"), val: sc.cpu_single },
+      { id: "cpu_multi", label: L("modeMulti"), val: sc.cpu_multi, sub: multiSub },
+      { id: "memory", label: L("modeMemory"), val: sc.memory, sub: sc.subtests?.mem_seq_read ? `Read ${sc.subtests.mem_seq_read.value} GB/s` : "" },
+      { id: "gpu", label: L("modeGpu"), val: sc.gpu, sub: sc.subtests?.gpu_raymarch_3d ? `3D ${sc.subtests.gpu_raymarch_3d.value} FPS` : "" },
     ].filter((c) => c.val !== null && c.val !== undefined);
 
     const cs = diag.cacheStaircase;
     const adapt = state.lastAdaptation;
 
     return `
-      <div class="result-stage" style="max-width:820px">
+      <div class="result-stage">
         <div class="result-hero-score">
           <span class="result-hero-label">${L(primaryMode.key)} · ${subEntries.length} ${state.lang === "zh" ? "项实测完成" : "Subtests Completed"}${adapt ? ` · ${state.lang === "zh" ? "适配度" : "Adaptation"} ${adapt.score}%` : ""}</span>
-          <span class="result-hero-num num">${fmtNum(primaryVal)}</span>
+          <span id="result-hero-num" class="result-hero-num num" data-target-val="${primaryVal || 0}">${fmtNum(primaryVal)}</span>
         </div>
 
         <div class="result-mini-grid">
           ${axisCards
             .map(
               (c) => `
-                <div class="result-mini-card" style="--axis-color:${c.color}">
+                <div class="result-mini-card">
                   <div class="result-mini-k">${c.label}</div>
                   <div class="result-mini-v num">${fmtNum(c.val)}</div>
                   ${c.sub ? `<div class="result-mini-sub mono">${escapeHtml(c.sub)}</div>` : ""}
@@ -522,6 +567,8 @@ function renderStudioBody() {
             )
             .join("")}
         </div>
+
+        ${diag.sustainedWaves?.length ? renderWaveStripHtml(diag.sustainedWaves, diag.thermalStabilityPct, diag.schedulerBalancePct) : ""}
 
         ${adapt ? renderAdaptationGrid(adapt) : ""}
 
@@ -564,8 +611,8 @@ function renderStudioBody() {
           <button type="button" class="btn" id="btn-rerun-bench">${L("rerunBtn")}</button>
         </div>
 
-        <details style="width:100%;text-align:left;border:1px solid var(--border-hairline);border-radius:12px;padding:12px 16px;background:var(--bg-subtle)" open>
-          <summary style="cursor:pointer;font-weight:700;font-size:13px">${L("subtestsSummary")} (${subEntries.length})</summary>
+        <details class="subtests-box" open>
+          <summary>${L("subtestsSummary")} (${subEntries.length})</summary>
           <div style="margin-top:10px">
             ${subEntries
               .map(([k, v]) => {
@@ -720,7 +767,7 @@ function renderProbePanel() {
       <div class="probe-card probe-listening">
         <div class="probe-head">
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="pulse-dot"></span>
+            <span class="pulse-dot listening"></span>
             <strong style="font-size:13px">${state.lang === "zh" ? "正在监听终端回传真机硬件信息…" : "Listening for terminal hardware probe…"}</strong>
           </div>
           <div style="display:flex;gap:6px">
@@ -743,22 +790,78 @@ function renderProbePanel() {
   return "";
 }
 
+let liveFeedRenderedCount = 0;
+let liveClockTimer = null;
+
+function stopLiveClock() {
+  if (liveClockTimer) {
+    clearInterval(liveClockTimer);
+    liveClockTimer = null;
+  }
+}
+
+function startLiveClock() {
+  stopLiveClock();
+  const startedAt = performance.now();
+  liveClockTimer = setInterval(() => {
+    const el = document.getElementById("live-clock");
+    if (!el) return;
+    const sec = Math.floor((performance.now() - startedAt) / 1000);
+    const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+    const ss = String(sec % 60).padStart(2, "0");
+    el.textContent = `${mm}:${ss}`;
+  }, 250);
+}
+
+function animateHeroScoreCountUp() {
+  const el = document.getElementById("result-hero-num");
+  if (!el) return;
+  const target = Number(el.dataset.targetVal || 0);
+  if (!target || target <= 0) return;
+  const duration = 520;
+  const t0 = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmtNum(Math.round(target * eased));
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
 function updateLiveProgressUI(prog) {
-  const r = 58;
+  const r = 30;
   const circ = 2 * Math.PI * r;
   const fill = document.getElementById("ring-fill");
+  const barFill = document.getElementById("run-progress-fill");
   const pctEl = document.getElementById("ring-pct");
   const cntEl = document.getElementById("ring-counter");
   const titleEl = document.getElementById("live-step-title");
+  const kickerEl = document.getElementById("live-stage-kicker");
   const gpuWrap = document.getElementById("gpu-canvas-wrap");
   const liveGrid = document.getElementById("live-grid");
   const sceneTag = document.getElementById("gpu-scene-tag");
   const feedEl = document.getElementById("live-feed");
+  const waveSlot = document.getElementById("live-wave-slot");
 
-  if (fill) fill.style.strokeDashoffset = (circ * (1 - Math.min(100, Math.max(0, prog.pct)) / 100)).toFixed(1);
-  if (pctEl) pctEl.textContent = `${prog.pct}%`;
+  const pct = Math.min(100, Math.max(0, prog.pct));
+  if (fill) fill.style.strokeDashoffset = (circ * (1 - pct / 100)).toFixed(1);
+  if (barFill) barFill.style.width = `${Math.max(2, pct)}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
   if (cntEl) cntEl.textContent = `${Math.min(prog.stepIndex, prog.stepTotal)}/${prog.stepTotal}`;
   if (titleEl) titleEl.textContent = state.lang === "zh" ? prog.stepZh : prog.stepEn;
+  if (kickerEl) {
+    const m = MODES.find((x) => x.id === prog.stage);
+    kickerEl.textContent = m ? L(m.key) : "";
+  }
+
+  if (waveSlot && prog.diagnostics?.sustainedWaves?.length) {
+    waveSlot.innerHTML = renderWaveStripHtml(
+      prog.diagnostics.sustainedWaves,
+      prog.diagnostics.thermalStabilityPct,
+      prog.diagnostics.schedulerBalancePct
+    );
+  }
 
   if (gpuWrap && liveGrid) {
     gpuWrap.classList.toggle("hidden", !prog.isGpuLive);
@@ -777,17 +880,21 @@ function updateLiveProgressUI(prog) {
     if (valEl) valEl.textContent = hasVal ? fmtNum(val) : isCur ? "…" : "—";
   });
 
-  if (feedEl && prog.feed && prog.feed.length) {
-    feedEl.innerHTML = prog.feed
-      .map(
-        (item) => `
-          <div class="feed-item">
-            <span style="color:var(--text-primary);font-weight:500">${escapeHtml(state.lang === "zh" ? item.zh : item.en)}</span>
-            <span class="mono num" style="color:var(--text-muted)">${escapeHtml(item.value)} ${escapeHtml(item.unit)}</span>
-            <strong class="num" style="color:#34d399">${fmtNum(item.score)}</strong>
-          </div>`
-      )
-      .join("");
+  if (feedEl && prog.feed && prog.feed.length > liveFeedRenderedCount) {
+    if (liveFeedRenderedCount === 0) feedEl.innerHTML = "";
+    const newCount = prog.feed.length - liveFeedRenderedCount;
+    for (let idx = newCount - 1; idx >= 0; idx--) {
+      const item = prog.feed[idx];
+      const row = document.createElement("div");
+      row.className = "feed-item feed-new";
+      row.innerHTML = `
+        <span style="color:var(--text-primary);font-weight:500">${escapeHtml(state.lang === "zh" ? item.zh : item.en)}</span>
+        <span class="mono num" style="color:var(--text-muted)">${escapeHtml(item.value)} ${escapeHtml(item.unit)}</span>
+        <strong class="num" style="color:var(--ok-text);text-align:right">${fmtNum(item.score)}</strong>
+      `;
+      feedEl.prepend(row);
+    }
+    liveFeedRenderedCount = prog.feed.length;
   }
 }
 
@@ -882,7 +989,7 @@ function renderLeaderboardRows() {
                     <span class="score-pct num">${pct}%</span>
                   </div>
                   <div class="score-track">
-                    <div class="score-fill" style="width:${pct}%;--bar-gradient:${tabMeta.grad}"></div>
+                    <div class="score-fill" style="width:${pct}%"></div>
                   </div>
                 </td>
                 <td class="score-mini num">${item.scores.cpu_single ? fmtNum(item.scores.cpu_single) : `<span class="score-na">—</span>`}</td>
@@ -1076,6 +1183,7 @@ function bindEvents() {
   });
 
   appEl.querySelector("#btn-stop-bench")?.addEventListener("click", () => {
+    stopLiveClock();
     state.abortCtrl?.abort();
     state.phase = "idle";
     render();
@@ -1141,8 +1249,10 @@ async function startBenchmark() {
   state.abortCtrl = new AbortController();
   state.showHwDrawer = false;
   state.showOverride = false;
+  liveFeedRenderedCount = 0;
   state.phase = "running";
   render();
+  startLiveClock();
 
   try {
     const { scores, diagnostics, adaptation } = await executeBenchmark(state.selectedMode, {
@@ -1154,12 +1264,15 @@ async function startBenchmark() {
       onProgress: (prog) => updateLiveProgressUI(prog),
       signal: state.abortCtrl.signal,
     });
+    stopLiveClock();
     state.lastResult = scores;
     state.lastDiagnostics = diagnostics;
     state.lastAdaptation = adaptation;
     state.phase = "result";
     render();
+    animateHeroScoreCountUp();
   } catch (err) {
+    stopLiveClock();
     if (err.name !== "AbortError") {
       showToast(`Benchmark error: ${err.message}`);
     }
@@ -1310,11 +1423,11 @@ async function openRunModal(runId) {
           </div>
 
           <div class="result-mini-grid" style="margin-bottom:16px">
-            <div class="result-mini-card" style="--axis-color:#3b82f6"><div class="result-mini-k">${L("modeOverall")}</div><div class="result-mini-v num">${fmtNum(run.scores.overall)}</div></div>
-            <div class="result-mini-card" style="--axis-color:#f59e0b"><div class="result-mini-k">${L("modeSingle")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_single)}</div></div>
-            <div class="result-mini-card" style="--axis-color:#10b981"><div class="result-mini-k">${L("modeMulti")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_multi)}</div></div>
-            <div class="result-mini-card" style="--axis-color:#a855f7"><div class="result-mini-k">${L("modeMemory")}</div><div class="result-mini-v num">${fmtNum(run.scores.memory)}</div></div>
-            <div class="result-mini-card" style="--axis-color:#06b6d4"><div class="result-mini-k">${L("modeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu)}</div></div>
+            <div class="result-mini-card"><div class="result-mini-k">${L("modeOverall")}</div><div class="result-mini-v num">${fmtNum(run.scores.overall)}</div></div>
+            <div class="result-mini-card"><div class="result-mini-k">${L("modeSingle")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_single)}</div></div>
+            <div class="result-mini-card"><div class="result-mini-k">${L("modeMulti")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_multi)}</div></div>
+            <div class="result-mini-card"><div class="result-mini-k">${L("modeMemory")}</div><div class="result-mini-v num">${fmtNum(run.scores.memory)}</div></div>
+            <div class="result-mini-card"><div class="result-mini-k">${L("modeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu)}</div></div>
           </div>
 
           <div style="margin-bottom:16px">${renderAdaptationGrid(run.adaptation)}</div>
@@ -1349,6 +1462,12 @@ async function openRunModal(runId) {
               </div>
             </div>
           </div>
+
+          ${
+            caps.diagnostics?.sustainedWaves?.length
+              ? `<div style="margin-bottom:14px">${renderWaveStripHtml(caps.diagnostics.sustainedWaves, caps.diagnostics.thermalStabilityPct, caps.diagnostics.schedulerBalancePct)}</div>`
+              : ""
+          }
 
           ${
             cs
@@ -1402,14 +1521,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function initChrome() {
-  const savedTheme = localStorage.getItem("unixnu_bench_theme") || "dark";
-  document.documentElement.dataset.theme = savedTheme;
-  document.getElementById("theme-toggle")?.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("unixnu_bench_theme", next);
-  });
-
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
     state.lang = state.lang === "zh" ? "en" : "zh";
     localStorage.setItem("unixnu_bench_lang", state.lang);

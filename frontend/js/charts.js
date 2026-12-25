@@ -34,10 +34,10 @@ export function gpuBackendBadgeHtml(backend) {
 }
 
 const SERIES_COLORS = [
-  { stroke: "#38bdf8", fill: "rgba(56, 189, 248, 0.22)" },
-  { stroke: "#a855f7", fill: "rgba(168, 85, 247, 0.20)" },
-  { stroke: "#10b981", fill: "rgba(16, 185, 129, 0.20)" },
-  { stroke: "#f59e0b", fill: "rgba(245, 158, 11, 0.20)" },
+  { stroke: "#0a58ca", fill: "rgba(10, 88, 202, 0.14)" },
+  { stroke: "#141413", fill: "rgba(20, 20, 19, 0.10)" },
+  { stroke: "#166534", fill: "rgba(22, 101, 52, 0.14)" },
+  { stroke: "#9a3412", fill: "rgba(154, 52, 18, 0.14)" },
 ];
 
 /**
