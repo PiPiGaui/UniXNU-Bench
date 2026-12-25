@@ -359,6 +359,19 @@ def test_x86_blocked_and_android_arm64_supported(client: TestClient, monkeypatch
     )
     assert r_safari.status_code == 200
 
+    # 2b. Windows on ARM64 (WoA) with Qualcomm Adreno 732 Direct3D11 MUST be allowed (200)
+    r_woa = client.post(
+        "/api/v1/bench/start",
+        json={
+            "mode": "overall",
+            "arch": "arm64",
+            "gpu_renderer": "ANGLE (Qualcomm, Adreno 732 (0x32333730) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "os_family": "Other",
+        },
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0"},
+    )
+    assert r_woa.status_code == 200
+
     # 3. x86_64 terminal probe rejected (403)
     ps_x86 = client.post("/api/v1/probe/session").json()
     rep_x86 = client.post(

@@ -42,7 +42,13 @@ function detectArchFromBrowser(uaHints, gpuRenderer, osFamily) {
   }
 
   const gpuLow = (gpuRenderer || "").toLowerCase();
-  if (/(?:direct3d|d3d11|d3d12|nvidia\s+(?:geforce|rtx|gtx|quadro)|intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)/i.test(gpuLow)) {
+  // ARM64 SoC GPUs (including Qualcomm Adreno Direct3D11 on Windows on ARM64!) are always ARM64
+  const isArmGpu = /(?:qualcomm|adreno|mali[\s\-]*[gt]|immortalis|xclipse|powervr|apple\s+(?:m\d|a\d|gpu)|agxmetal|nativeadrenometal|baldurnativemetal)/i.test(gpuLow);
+  if (isArmGpu) {
+    return { arch: "arm64", isX86: false, reason: "" };
+  }
+
+  if (/(?:nvidia\s+(?:geforce|rtx|gtx|quadro)|intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)/i.test(gpuLow)) {
     return { arch: "x86_64", isX86: true, reason: `Desktop x86 GPU (${gpuRenderer.slice(0, 48)})` };
   }
 
