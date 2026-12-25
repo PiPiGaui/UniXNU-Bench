@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/UniXNU/UniXNU-Bench/spec/submission.schema.json",
+  "title": "UniXNU-Bench Submission v1",
+  "type": "object",
+  "required": ["schema_version", "client_version", "os", "hardware", "scores"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "client_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "submitter": { "type": "string", "maxLength": 64 },
+    "notes": { "type": "string", "maxLength": 280 },
+    "os": {
+      "type": "object",
+      "required": ["family", "version"],
+      "properties": {
+        "family": { "enum": ["macOS", "iPadOS", "iOS"] },
+        "version": { "type": "string", "maxLength": 32 },
+        "build": { "type": "string", "maxLength": 32 },
+        "kernel_version": { "type": "string", "maxLength": 256 },
+        "page_size_bytes": { "enum": [4096, 16384] },
+        "spoofed_model": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "required": ["dt_compatible", "cpu_cores", "ram_mb"],
+      "properties": {
+        "dt_compatible": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Raw NUL-delimited strings read from IODeviceTree:/ compatible"
+        },
+        "dt_model": { "type": "string", "maxLength": 128 },
+        "cpu_compatibles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional per-core compatible strings from IODeviceTree:/cpus/cpu*"
+        },
+        "cpu_clusters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "count", "microarch"],
+            "properties": {
+              "role": { "enum": ["Prime", "P", "E"] },
+              "count": { "type": "integer", "minimum": 1, "maximum": 64 },
+              "microarch": { "type": "string" },
+              "max_mhz": { "type": "integer", "minimum": 100, "maximum": 8000 }
+            }
+          }
+        },
+        "arm_io_compatibles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional peripheral compatible strings from IODeviceTree:/arm-io/*"
+        },
+        "midr_el1": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^0x[0-9a-fA-F]{8}$" },
+          "description": "Optional per-core MIDR_EL1 values when exposed by ArmCpu"
+        },
+        "isa_features": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "ARM64 ISA flags read via sysctl hw.optional.arm.*"
+        },
+        "cpu_cores": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "ram_mb": { "type": "integer", "minimum": 512, "maximum": 524288 },
+        "gpu_name": { "type": "string", "maxLength": 128 },
+        "gpu_backend": {
+          "enum": ["NativeMetal", "VulkanCompat", "Software", "None"]
+        },
+        "claimed_soc": { "type": "string", "maxLength": 64 },
+        "claimed_device": { "type": "string", "maxLength": 128 }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "required": ["cpu_single", "cpu_multi", "memory"],
+      "properties": {
+        "cpu_single": { "type": "integer", "minimum": 50, "maximum": 50000 },
+        "cpu_multi": { "type": "integer", "minimum": 50, "maximum": 200000 },
+        "memory": { "type": "integer", "minimum": 50, "maximum": 100000 },
+        "gpu": { "type": ["integer", "null"], "minimum": 50, "maximum": 200000 },
+        "subtests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["score", "unit", "value"],
+            "properties": {
+              "score": { "type": "integer" },
+              "value": { "type": "number" },
+              "unit": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

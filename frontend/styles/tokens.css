@@ -1,0 +1,119 @@
+/* UniXNU-Bench Design System Tokens — Precision Silicon Telemetry */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --accent-overall: #3b82f6;
+  --accent-overall-2: #6366f1;
+  --accent-single: #f59e0b;
+  --accent-multi: #10b981;
+  --accent-memory: #a855f7;
+  --accent-gpu: #06b6d4;
+
+  --os-macos: #818cf8;
+  --os-ipados: #38bdf8;
+  --os-ios: #fb7185;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-base: #07090f;
+  --bg-elevated: #0d111a;
+  --bg-card: rgba(15, 20, 31, 0.86);
+  --bg-card-solid: #0f141f;
+  --bg-hover: rgba(255, 255, 255, 0.045);
+  --bg-subtle: rgba(255, 255, 255, 0.03);
+  --bg-input: rgba(10, 14, 23, 0.9);
+  --bg-topbar: rgba(7, 9, 15, 0.78);
+
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-glow: rgba(56, 189, 248, 0.32);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset, 0 14px 40px -18px rgba(0, 0, 0, 0.72);
+  --shadow-dock: 0 20px 50px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(56, 189, 248, 0.28);
+  --grid-line: rgba(148, 163, 184, 0.045);
+  --bar-track: rgba(255, 255, 255, 0.06);
+  --code-bg: #080b12;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-base: #f4f6fa;
+  --bg-elevated: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.92);
+  --bg-card-solid: #ffffff;
+  --bg-hover: rgba(15, 23, 42, 0.035);
+  --bg-subtle: rgba(15, 23, 42, 0.03);
+  --bg-input: #f8fafc;
+  --bg-topbar: rgba(244, 246, 250, 0.84);
+
+  --border-hairline: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --border-glow: rgba(59, 130, 246, 0.35);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -18px rgba(15, 23, 42, 0.14);
+  --shadow-dock: 0 18px 42px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(59, 130, 246, 0.25);
+  --grid-line: rgba(15, 23, 42, 0.035);
+  --bar-track: rgba(15, 23, 42, 0.07);
+  --code-bg: #0f172a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.hidden {
+  display: none !important;
+}

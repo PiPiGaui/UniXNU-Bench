@@ -1,0 +1,3152 @@
+{
+  "schema_version": 1,
+  "synced_at": "2026-12-25T16:19:51.037587+00:00",
+  "source": "D:\\AndoridMacos\\UniXNU\\devices.toml",
+  "total_port_entries": 481,
+  "unique_boards": 211,
+  "unique_socs": 73,
+  "devices": [
+    {
+      "board": "sheng",
+      "title": "Xiaomi Pad 6S Pro (sheng)",
+      "title_zh": "小米平板 6S Pro（sheng）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-27.0.1-24A446",
+        "macos-26.5-25F71",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "UniXNU/UniXNU-sheng",
+        "matejkoo217/UniXNU-fuxi",
+        "111027866/UniXNU-sheng",
+        "16Crow/UniXNU-sheng",
+        "3364789753/UniXNU-sheng",
+        "4545189wj/unixnu-sheng",
+        "abdulfarizi/UniXNU-sheng",
+        "ad1095445/UniXNU-sheng_bk",
+        "aipxu7xs/UniXNU-sheng-dnuya",
+        "airalex002/UniXNU-sheng",
+        "alghiffaryfa19/UniXNU-sheng",
+        "Arlong8823/UniXNU-sheng",
+        "Ason-74/UniXNU-sheng",
+        "bai805/UniXNU-sheng",
+        "chenjin1494/UniXNU-sheng",
+        "chrndianjidakai-collab/UniXNU-sheng",
+        "daniel-lili/UniXNU-sheng",
+        "dlc16/UniXNU-sheng",
+        "DnuyaSha/UniXNU-sheng",
+        "Dong666-yantong/UniXNU-sheng",
+        "donglc16/UniXNU-sheng",
+        "doubleloves/UniXNU-sheng",
+        "Enlixk/UniXNU-sheng",
+        "EzhyCc/unixnu-sheng-lab",
+        "fan-ziqi/UniXNU-sheng",
+        "FFT-infra/UniXNU-alioth-sheng-template",
+        "ghjkjgddf/UniXNU-sheng",
+        "gkxqh/UniXNU-sheng",
+        "gnimaijil11/UniXNU-sheng-build",
+        "ht94911/UniXNU-sheng",
+        "hxzbaka/UniXNU-sheng",
+        "HYL0924/UniXNU-sheng",
+        "jinshuling606-crypto/sheng-macos",
+        "jn7163/UniXNU-sheng",
+        "jsongmax/UniXNU-sheng",
+        "kkkpc/UniXNU-fuxi-xiaomi13-forked-bypass-sheng",
+        "ks114514/UniXNU-sheng",
+        "KuriyamaMirai08/UniXNU-sheng",
+        "LiangKam/UniXNU-sheng",
+        "lilinnan/UniXNU-sheng",
+        "Lithosss/UniXNU-sheng",
+        "ssshian/UniXNU-sheng",
+        "loadinghtml/UniXNU-sheng",
+        "mataht/sheng-macos-link-lab",
+        "Murderd1/UniXNU-sheng",
+        "QianFengMax/UniXNU-sheng-fresh",
+        "RamstorageAI/UniXNU-sheng",
+        "shanggeshijidefeng/UniXNU-sheng",
+        "Soneoylys/UniXNU-sheng",
+        "SunnyHui47/UniXNU-sheng",
+        "TheArchitectEngineer/UniXNU-sheng",
+        "tkings4chan/UniXNU-sheng",
+        "v1-727/UniXNU-sheng",
+        "vanzhang13/UniXNU-sheng",
+        "vanzhang329/UniXNU-sheng",
+        "wzc35418/UniXNU-sheng",
+        "yeyingjun-codes/UniXNU-sheng",
+        "yuchengl326-ship-it/UniXNU-sheng",
+        "yuyaukong/UniXNU-sheng",
+        "YuYu12138-117/UniXNU-sheng-build",
+        "zy-xyz/UniXNU-sheng"
+      ],
+      "port_count": 61,
+      "has_available_record": true
+    },
+    {
+      "board": "fuxi",
+      "title": "Xiaomi 13 (0721GPT)",
+      "title_zh": "Xiaomi 13 (0721GPT)",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ios-27.0.1-24A446-v57ap",
+        "ipados-27.0.1-24A446",
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "0721GPT/UniXNU-fuxi",
+        "chipppppppps/unixnu-fuxi",
+        "hannana-26/unixnu-fuxi",
+        "hanzi123-bilp/unixnu-fuxi",
+        "kashewaro/unixnu-fuxi",
+        "Kerfand/UniXNU-fuxi",
+        "kkkpc/UniXNU-fuxi",
+        "ljhhkx529/unixnu-fuxi",
+        "MinecraftVM/UniXNU-fuxi",
+        "mjq-3/unixnu-fuxi",
+        "mouse233/unixnu-fuxi",
+        "mpcnature/unixnu-fuxi",
+        "Mrioosts/UniXNU-fuxi",
+        "OddlyLabs/unixnu-fuxi",
+        "SadNutWall/unixnu-fuxi",
+        "Sohytrs/UniXNU-fuxi",
+        "Star-mailaz/fuxi-ios16-device",
+        "UNIXNU-FUXI/unixnu-fuxi",
+        "XRC111/unixnu-fuxi",
+        "Xyvern08371/UniXNU-sheng",
+        "yigezhong011-ops/unixnu-fuxi"
+      ],
+      "port_count": 21,
+      "has_available_record": true
+    },
+    {
+      "board": "nabu",
+      "title": "Xiaomi Pad 5 (nabu)",
+      "title_zh": "小米平板 5（nabu）",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ipados-17.7-21H16"
+      ],
+      "repositories": [
+        "Lux12138/unixnu-nabu",
+        "3214791900-del/unixnu-nabu-build",
+        "4545189wj/unixnu-nabu",
+        "hanqioopp-lab/unixnu-nabu",
+        "lee-kenneth/unixnu-nabu",
+        "mytiantian001/UniXNU-nabu",
+        "XingJiaoStudio/unixnu-nabu-sweet",
+        "zzc775/unixnu-nabu",
+        "zzweiqing/UniXNU-nabu"
+      ],
+      "port_count": 9,
+      "has_available_record": true
+    },
+    {
+      "board": "picasso",
+      "title": "Redmi K30 5G (picasso)",
+      "title_zh": "Redmi K30 5G（picasso）",
+      "soc": "SM7250",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "YinCQL/UniXNU-picasso",
+        "18629006835/UniXNU-picasso",
+        "ahu865/UniXNU-picasso",
+        "huydre/UniXNU-picasso",
+        "minhtritt1996/UniXNU-picasso",
+        "silenzio111/UniXNU-picasso",
+        "SuzukiR1n/UniXNU-Picasso",
+        "tangpeiyao123/UniXNU-picasso",
+        "tselongson/UniXNU-picasso"
+      ],
+      "port_count": 9,
+      "has_available_record": true
+    },
+    {
+      "board": "liuqin",
+      "title": "Xiaomi Pad 6 Pro (liuqin)",
+      "title_zh": "小米平板 6 Pro（liuqin）",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ipados-18.7.10-22H374",
+        "ipados-27.0.1-24A446",
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "1696108518/UniXNU-liuqin",
+        "AFRIOR/UniXNU-liuqin",
+        "document97/UniXNU-liuqin",
+        "hhyygg2009/UniXNU-liuqin",
+        "jcs66/UniXNU-liuqin-ipados27",
+        "menglilongxia/UniXNU-liuqin-ipados27",
+        "Shadowjavis/UniXNU-liuqin",
+        "TunJinshou050608/UniXNU-liuqin"
+      ],
+      "port_count": 8,
+      "has_available_record": true
+    },
+    {
+      "board": "raphael",
+      "title": "Redmi K20 Pro / Mi 9T Pro (raphael)",
+      "title_zh": "Redmi K20 Pro / Mi 9T Pro（raphael）",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ipados-18.7.12-22H390",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "penYo22/UniXNU-raphael",
+        "Aruvelut-123/UniXNU-raphael",
+        "Gsjsjzhznsz/UniXNU-raphael",
+        "guowenye/UniXNU-raphael",
+        "jackyhowh/UniXNU-raphael",
+        "JohnLeeeeeee678/UniXNU-raphael",
+        "wazihenduan/UniXNU-raphael"
+      ],
+      "port_count": 7,
+      "has_available_record": true
+    },
+    {
+      "board": "uke",
+      "title": "Xiaomi Pad 7 / POCO Pad X1 (uke)",
+      "title_zh": "小米平板 7 / POCO Pad X1（uke）",
+      "soc": "SM7675",
+      "os_profiles": [
+        "ipados-27.0.1-24A446",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Allenwdk/UniXNU-uke",
+        "IMPOSTERiSSUS13/UniXNU-uke",
+        "iOSNJBrepo/UniXNU-uke",
+        "lining520ni/UniXNU-uke",
+        "NSR-XINE/UniXNU-uke",
+        "TongHuaQWQ/UniXNU-uke",
+        "wuhaoran956-cyber/UniXNU-uke"
+      ],
+      "port_count": 7,
+      "has_available_record": true
+    },
+    {
+      "board": "vermeer",
+      "title": "Redmi K70 (vermeer)",
+      "title_zh": "Redmi K70（vermeer）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ipados-27.0.1-24A446",
+        "macos-27.3-26C5035r",
+        "ios-26.6.2-23G90-iphone18_3"
+      ],
+      "repositories": [
+        "mansar1337/UniXNU-vermeer",
+        "ahzcpp/UniXNU-vermeer",
+        "qusno1/UniXNU-vermeer",
+        "xyyyds0106/UniXNU-vermeer",
+        "yalei16/UniXNU-vermeer",
+        "yyx2025/UniXNU-vermeer",
+        "zhangfan0721/UniXNU-vermeer"
+      ],
+      "port_count": 7,
+      "has_available_record": true
+    },
+    {
+      "board": "alioth",
+      "title": "Redmi K40 (alioth)",
+      "title_zh": "Redmi K40（alioth）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "FFT-infra/UniXNU-alioth",
+        "bangbang0822/UniXNU-alioth",
+        "fjcx555/UniXNU-alioth",
+        "songchiyu/UniXNU-alioth",
+        "Taishang1024/UniXNU-alioth",
+        "yang232138/UniXNU-alioth"
+      ],
+      "port_count": 6,
+      "has_available_record": true
+    },
+    {
+      "board": "mondrian",
+      "title": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up",
+      "title_zh": "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ios-27.0.1-24A446",
+        "ipados-16.6.1-20G81"
+      ],
+      "repositories": [
+        "Emilelu/UniXNU-mondrian",
+        "mzyxsl/UniXNU-mondrian",
+        "rsarigul15-commits/UniXNU-mondrian",
+        "wohusaixing/UniXNU-mondrian",
+        "XTOM0706/UniXNU-mondrian",
+        "ZxbMsl160918/UniXNU-mondrian"
+      ],
+      "port_count": 6,
+      "has_available_record": true
+    },
+    {
+      "board": "pong",
+      "title": "Nothing Phone (2) (pong)",
+      "title_zh": "Nothing Phone (2)（pong）",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ios-18.6.2-22G100",
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "Chengdong-Yu/UniXNU-pong",
+        "AGXMX666/UniXNU-pong",
+        "hxzbaka/UniXNU-pong",
+        "kmu1757/UniXNU-t970",
+        "xz1c/UniXNU-pong",
+        "Y3d4/UniXNU-pong-clean"
+      ],
+      "port_count": 6,
+      "has_available_record": true
+    },
+    {
+      "board": "diting",
+      "title": "Redmi K50 Ultra (diting/SM8475): UniXNU bring-up from the Pong baseline",
+      "title_zh": "Redmi K50 Ultra (diting/SM8475): UniXNU bring-up from the Pong baseline",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374",
+        "ios-27.2.1-24B156"
+      ],
+      "repositories": [
+        "nagatoquin33/UniXNU-diting",
+        "chsjvqhcb/Redmi-K50-Ultra",
+        "dddqmmx/UniXNU-diting",
+        "hh233z/UniXNU-diting",
+        "wang2857/UniXNU-diting"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "enchilada",
+      "title": "OnePlus 6 (enchilada)",
+      "title_zh": "一加 6（enchilada）",
+      "soc": "SDM845",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "keyfan/UniXNU-enchilada",
+        "dragon120820/UniXNU-enchilada",
+        "keyfan/UniXNU-enchilada-bringup",
+        "rou2ter/UniXNU-enchilada-bringup",
+        "wangshaofan82-png/UniXNU-enchilada-port"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "erhai",
+      "title": "OnePlus Pad 2 Pro (erhai)",
+      "title_zh": "一加平板 2 Pro（erhai）",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "wally001012-cyber/UniXNU-erhai",
+        "linux0922/UniXNU-erhai",
+        "Lsm-cn/UniXNU-erhai",
+        "xingxing19035/UniXNU-erhai",
+        "zczyh0922/UniXNU-erhai"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "marble",
+      "title": "Redmi Note 12 Turbo / POCO F5 (marble)",
+      "title_zh": "Redmi Note 12 Turbo / POCO F5（marble）",
+      "soc": "SM7475",
+      "os_profiles": [
+        "ios-16.7.16-20H392",
+        "ios-18.7.11-22H384",
+        "iphone-27.0.1-24A446",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "sing0626/UniXNU-marble",
+        "FoXLinne/UniXNU_marble",
+        "iLtanaka/UniXNU-marble",
+        "MiLacy/UniXNU-marble",
+        "sing0626/UniXNU-marble-ios18"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "nuwa",
+      "title": "Xiaomi 13 Pro (nuwa)",
+      "title_zh": "小米 13 Pro（nuwa）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ios-16.7.16-20H392",
+        "ios-18.6.2-22G100"
+      ],
+      "repositories": [
+        "wh1stl3/UniXNU-nuwa",
+        "Alex-Enix/nuwa-dev",
+        "lifengfeng05-code/UniXNU-nuwa",
+        "pubglite55/UniXNU-nuwa",
+        "WuuuWeiii/UniXNU-nuwa"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "piano",
+      "title": "Xiaomi Pad 8 Pro (piano)",
+      "title_zh": "小米平板 8 Pro（piano）",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "code002-2/UniXNU-piano",
+        "code002-2/piano-macos-unixnu",
+        "dongyanchen-dev/UniXNU-piano",
+        "lenzhang/UniXNU-xiaomipad8pro",
+        "xiaomi-pad-8-pro-development/android_device_xiaomi_piano-unixnu"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "pipa",
+      "title": "Xiaomi Pad 6 (pipa)",
+      "title_zh": "小米平板 6（pipa）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "xVanTuring/uefi-pipa",
+        "BxiiDN/UniXNU-pipa",
+        "EsaiJJ/UniXNU-pipa",
+        "FFT-infra/UniXNU-alioth-ARCHIVE",
+        "xVanTuring/UniXNU-pipa"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "umi",
+      "title": "Xiaomi Mi 10 (umi)",
+      "title_zh": "小米 10（umi）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "reAAAq/UniXNU-umi",
+        "AGXMX666/UniXNU-umi",
+        "JopangJovan/UniXNU-umi",
+        "mouya-q/UniXNU-umi",
+        "neowiseq/UniXNU-umi"
+      ],
+      "port_count": 5,
+      "has_available_record": true
+    },
+    {
+      "board": "cepheus",
+      "title": "Xiaomi Mi 9 (cepheus)",
+      "title_zh": "小米 9（cepheus）",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "sxl47/UniXNU-cepheus",
+        "c0der88/UniXNU-cepheus",
+        "didazhiqian/UniXNU-cepheus1",
+        "YangQi0408/UniXNU-cepheus"
+      ],
+      "port_count": 4,
+      "has_available_record": false
+    },
+    {
+      "board": "houji",
+      "title": "Xiaomi 14 (houji)",
+      "title_zh": "小米 14（houji）",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "lonzzi/UniXNU-houji",
+        "hannana-26/UniXNU-houji-ios27",
+        "Kizashi3/UniXNU-houji",
+        "SAKAYORILROHA/unixnu-houji"
+      ],
+      "port_count": 4,
+      "has_available_record": false
+    },
+    {
+      "board": "lumia950",
+      "title": "Microsoft Lumia 950",
+      "title_zh": "Microsoft Lumia 950",
+      "soc": "MSM8992",
+      "os_profiles": [],
+      "repositories": [
+        "ManGuy-Legend/UniXNU-lumia950",
+        "DankPeng420/UniXNU-suzuran",
+        "shrimpapplepro/UniXNU-lumia950xl",
+        "TwisstedToast/UniXNU-lumia950"
+      ],
+      "port_count": 4,
+      "has_available_record": false
+    },
+    {
+      "board": "munch",
+      "title": "Xiaomi Redmi K40S (munch, 22021211RC)",
+      "title_zh": "Xiaomi Redmi K40S (munch, 22021211RC)",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "WuBarlynn/unixnu-munch",
+        "ErodeNine/unixnu-munch",
+        "MikelikeXiaoyezi/UniXNU-munch",
+        "Upcry/UniXNU-munch"
+      ],
+      "port_count": 4,
+      "has_available_record": true
+    },
+    {
+      "board": "muyu",
+      "title": "Xiaomi Pad 7 Pro",
+      "title_zh": "Xiaomi Pad 7 Pro",
+      "soc": "SM8635",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "yehua123-oos/UniXNU-muyu",
+        "bozibz/UniXNU-muyu-17-build",
+        "Echo76945/unixnu-for-muyu",
+        "is-qian/UniXNU-muyu"
+      ],
+      "port_count": 4,
+      "has_available_record": true
+    },
+    {
+      "board": "peridot",
+      "title": "Redmi Turbo 3 / Poco F6 (peridot)",
+      "title_zh": "Redmi Turbo 3 / Poco F6（peridot）",
+      "soc": "SM8635",
+      "os_profiles": [
+        "ios-27.0.1-24A446",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "kvfsrl/UniXNU-peridot",
+        "hoshikv/UniXNU-peridot",
+        "WaLymT/UniXNU-peridot",
+        "wzy114514sb/UniXNU-peridot"
+      ],
+      "port_count": 4,
+      "has_available_record": true
+    },
+    {
+      "board": "polaris",
+      "title": "Xiaomi Mi MIX 2S (polaris)",
+      "title_zh": "小米 MIX 2S（polaris）",
+      "soc": "SDM845",
+      "os_profiles": [],
+      "repositories": [
+        "luuu20309/UniXNU-polaris",
+        "lxsc-zk/UniXNU-polaris",
+        "PuszekReksio/UniXNU-judyln",
+        "SPRMD/UniXNU-polaris"
+      ],
+      "port_count": 4,
+      "has_available_record": false
+    },
+    {
+      "board": "shennong",
+      "title": "Xiaomi 14 Pro 23116PN5BC",
+      "title_zh": "Xiaomi 14 Pro 23116PN5BC",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ipados-27.0.1-24A446",
+        "ios-27.0.1-24A446-iphone16pro"
+      ],
+      "repositories": [
+        "YX2748198202-lab/UniXNU-shennong",
+        "baihem/UniXNU-shennong",
+        "Fearless743/UniXNU-shennong",
+        "sleep1234/UniXNU-shennong"
+      ],
+      "port_count": 4,
+      "has_available_record": true
+    },
+    {
+      "board": "sirius",
+      "title": "Xiaomi Mi 8 SE (sirius)",
+      "title_zh": "小米 8 SE（sirius）",
+      "soc": "SDM710",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "57UU/UniXNU-sirius",
+        "dddqmmx/UniXNU-sirius",
+        "HuajiFruit/UniXNU-sirius",
+        "Yooglery/UniXNU-sirius"
+      ],
+      "port_count": 4,
+      "has_available_record": true
+    },
+    {
+      "board": "songyuan",
+      "title": "REDMI K100 Pro Max (songyuan, SM8850 Canoe)",
+      "title_zh": "REDMI K100 Pro Max (songyuan, SM8850 Canoe)",
+      "soc": "SM8850",
+      "os_profiles": [],
+      "repositories": [
+        "WUKAWL/songyuan-unixnu",
+        "aogg2023/songyuan-device",
+        "NiandeNian/songyuan-device",
+        "WUKAWL/songyuan-device"
+      ],
+      "port_count": 4,
+      "has_available_record": false
+    },
+    {
+      "board": "caihong",
+      "title": "OnePlus Pad Pro (caihong)",
+      "title_zh": "一加平板 Pro（caihong）",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Axiang-dev/UniXNU-caihong",
+        "huohua135/UniXNU-caihong",
+        "tenku-png/UniXNU-caihong"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "cheeseburger",
+      "title": "OnePlus 5 (cheeseburger)",
+      "title_zh": "一加 5（cheeseburger）",
+      "soc": "MSM8998",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "DinnerABC/UniXNU-cheeseburger",
+        "lss717/UniXNU-cheeseburger",
+        "maozedongae/UniXNU-cheeseburger"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "dagu",
+      "title": "Xiaomi Pad 5 Pro 12.4 (dagu), China-region Wi-Fi model 22081281AC, SM8250-AC, iPadOS 17.7.11 / arm64 target",
+      "title_zh": "Xiaomi Pad 5 Pro 12.4 (dagu), China-region Wi-Fi model 22081281AC, SM8250-AC, iPadOS 17.7.11 / arm64 target",
+      "soc": "SM8250-AC",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "wayyoungboy/UniXNU-dagu",
+        "Moechan-X/UniXNU-dagu",
+        "xiyveyveyve/UniXNU-dagu"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "droidvm",
+      "title": "DroidVM guest (crosvm on Gunyah)",
+      "title_zh": "DroidVM 客户机（Gunyah 上的 crosvm）",
+      "soc": "crosvm-gunyah",
+      "os_profiles": [],
+      "repositories": [
+        "Droid-VM/UniXNU-droidvm",
+        "lateautumn233/UniXNU-droidvm",
+        "Neko17awa/UniXNU-droidvm"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "elden",
+      "title": "Lenovo Legion Y700 Gen 4 (elden)",
+      "title_zh": "联想拯救者 Y700 四代（elden）",
+      "soc": "SM8750P",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "jerry-2009/UNIXNU_elden",
+        "TAY0123/UNIXNU_elden",
+        "zenkernelsam/UniXNU_elden"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "elish",
+      "title": "Xiaomi Pad 5 Pro Wi-Fi (elish)",
+      "title_zh": "小米平板 5 Pro Wi-Fi（elish）",
+      "soc": "SM8250-AC",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "hpadmx/UniXNU-elish",
+        "crystalWinter666/UniXNU-elish",
+        "elish-XNU/UniXNU-elish"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "enuma",
+      "title": "Xiaomi Pad 5 Pro 5G (enuma)",
+      "title_zh": "小米平板 5 Pro 5G（enuma）",
+      "soc": "SM8250-AC",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "wh1stl3/UniXNU-enuma",
+        "alghiffaryfa19/UniXNU-enuma-5g",
+        "Tlrenhb/UniXNU-enuma"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "gta4l",
+      "title": "Samsung Galaxy Tab A7 10.4 (gta4l)",
+      "title_zh": "三星 Galaxy Tab A7 10.4（gta4l）",
+      "soc": "SM6115",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "NoNameBuilder/UniXNU-gta4l",
+        "gta4lunix/UniXNU-gta4l",
+        "ilovemykedi/UniXNU-gta4l"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "haydn",
+      "title": "Redmi K40 Pro (haydn)",
+      "title_zh": "Redmi K40 Pro（haydn）",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "xiaomi-haydn-dev/UniXNU-haydn",
+        "iamOJZ/UniXNU-haydn",
+        "xiaomi-haydn-dev/UniXNU-haydn4"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "instantnoodlep",
+      "title": "OnePlus 8 Pro (instantnoodlep)",
+      "title_zh": "一加 8 Pro（instantnoodlep）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ios-16.5-20F66",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "zhangp996/UniXNU-instantnoodlep",
+        "ye3912/unixnu-oneplus-8-pro",
+        "zhangp996/UniXNU-instantnoodlep-own"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "ishtar",
+      "title": "Xiaomi 13 Ultra (ishtar)",
+      "title_zh": "小米 13 Ultra（ishtar）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "peter8889/UniXNU-ishtar",
+        "markakash/UniXNU-ishtar-old",
+        "peter8889/UniXNU-ishtar-1"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "kebab",
+      "title": "OnePlus 8T (kebab)",
+      "title_zh": "一加 8T（kebab）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "GFander/UniXNU-kebab",
+        "chizuki67889/UniXNU-kebab",
+        "yecw/UniXNU-kebab"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "meizu21",
+      "title": "Meizu 21 (M461Q)",
+      "title_zh": "Meizu 21 (M461Q)",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ios-16.5-meizu-darwin22"
+      ],
+      "repositories": [
+        "loolooc/UniXNU-meizu21",
+        "XiaoChen8371/unixnu-meizu21",
+        "Yish1/UniXNU-meizu21"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "nx769j",
+      "title": "nubia RedMagic 9 Pro / 9 Pro+ / 9S Pro / 9S Pro+ (NX769J)",
+      "title_zh": "nubia RedMagic 9 Pro / 9 Pro+ / 9S Pro / 9S Pro+ (NX769J)",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "Asultop/UniXNU-NX769J",
+        "Orange381/UniXNU-nx769j",
+        "xwsjjctz/UniXNU-NX769J"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "odin",
+      "title": "Xiaomi Mi MIX 4 (odin, Snapdragon 888+ / SM8350)",
+      "title_zh": "Xiaomi Mi MIX 4 (odin, Snapdragon 888+ / SM8350)",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "qine233/UniXNU-odin",
+        "3364789753/UniXNU-odin",
+        "chenmingjie1/UniXNU-odin"
+      ],
+      "port_count": 3,
+      "has_available_record": true
+    },
+    {
+      "board": "ruyi",
+      "title": "Xiaomi MIX Flip (ruyi)",
+      "title_zh": "小米 MIX Flip（ruyi）",
+      "soc": "SM8650",
+      "os_profiles": [],
+      "repositories": [
+        "ArnoDorian123/UniXNU-ruyi",
+        "ArnoDorian123/UniXNU-ruyi-min",
+        "ehunshuaige/UniXNU-ruyi"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "sagit",
+      "title": "Xiaomi Mi 6 (sagit)",
+      "title_zh": "小米 6（sagit）",
+      "soc": "MSM8998",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "dmnakzkahziamnk-a11y/UniXNU-sagit",
+        "ilertnost/unixnu-sagit",
+        "xiahaor/unixnu-sagit"
+      ],
+      "port_count": 3,
+      "has_available_record": false
+    },
+    {
+      "board": "amethyst",
+      "title": "Redmi Note 14 Pro+ 5G (amethyst)",
+      "title_zh": "Redmi Note 14 Pro+ 5G（amethyst）",
+      "soc": "SM7635",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "andr0d1v/UniXNU-amethyst",
+        "IOS4Amethyst/UniXNU-amethyst"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "andromeda",
+      "title": "Xiaomi Mi Mix 3 5G (andromeda)",
+      "title_zh": "Xiaomi Mi Mix 3 5G (andromeda)",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "giannoccarol/UniXNU-andromeda",
+        "giannoccarol/UniXNU-cepheus"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "apollo",
+      "title": "Xiaomi Mi 10T / Mi 10T Pro / Redmi K30S Ultra (apollo), SM8250",
+      "title_zh": "Xiaomi Mi 10T / Mi 10T Pro / Redmi K30S Ultra (apollo), SM8250",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "Pistachio-Project/UniXNU-apollo",
+        "Ehgemus/UniXNU-apollo"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "asteroids",
+      "title": "Nothing Phone (3a) (asteroids)",
+      "title_zh": "Nothing Phone (3a)（asteroids）",
+      "soc": "SM7635",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "rootstockos/UniXNU-asteroids",
+        "filipnavara/UniXNU-asteroids"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "aston",
+      "title": "OnePlus Ace 3 PJE110",
+      "title_zh": "OnePlus Ace 3 PJE110",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "MoyuZJ912/UniXNU-aston",
+        "bak959599-commits/UniXNU-xigua"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "cas",
+      "title": "Xiaomi 10 Ultra (cas)",
+      "title_zh": "小米 10 Ultra（cas）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "ht94911/UniXNU-cas",
+        "pxl777806/UniXNU-cas"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "chiron",
+      "title": "Xiaomi MIX 2 (chiron)",
+      "title_zh": "小米 MIX 2（chiron）",
+      "soc": "MSM8998",
+      "os_profiles": [],
+      "repositories": [
+        "to-mid/ios-party",
+        "sbccc1888/ios-party"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "clover",
+      "title": "Xiaomi Mi Pad 4 LTE (clover)",
+      "title_zh": "小米平板 4 LTE（clover）",
+      "soc": "SDM660",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "qine233/UniXNU-clover",
+        "doufujun/UniXNU-clover"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "cmi",
+      "title": "Xiaomi Mi 10 Pro (cmi) / SM8250",
+      "title_zh": "Xiaomi Mi 10 Pro (cmi) / SM8250",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "wangjiaxue001/UniXNU-cmi",
+        "daipeng888-byte/UniXNU-cmi"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "cupid",
+      "title": "Xiaomi 12 (cupid)",
+      "title_zh": "Xiaomi 12 (cupid)",
+      "soc": "SM8450",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "obaosp/UniXNU-cupid",
+        "lengcece/UniXNU-cupid"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "dada2",
+      "title": "Redmi K80 Pro",
+      "title_zh": "Redmi K80 Pro",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Nanawwa/UniXNU-dada2",
+        "moeshin/UniXNU-dada2"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "dali",
+      "title": "Redmi K80 Ultra (dali)",
+      "title_zh": "Redmi K80 Ultra（dali）",
+      "soc": "MT6991",
+      "os_profiles": [],
+      "repositories": [
+        "localhosts-A/UniXNU-Dali",
+        "emptinens/UniXNU-klimt"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "dby-w09",
+      "title": "Huawei MatePad 11",
+      "title_zh": "Huawei MatePad 11",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "WQSQW/UniXNU-dby_w09",
+        "Xuanmotang-Fe/dby-build"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "dizi",
+      "title": "Xiaomi Redmi Pad Pro (dizi); ruan unverified",
+      "title_zh": "Xiaomi Redmi Pad Pro (dizi); ruan unverified",
+      "soc": "SM7435",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "vildangil/UniXNU-Dizi-Ruan",
+        "rchen14b/UniXNU-boston"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "dodge",
+      "title": "OnePlus 13 CPH2653: iPhone iOS 16 source preparation",
+      "title_zh": "OnePlus 13 CPH2653: iPhone iOS 16 source preparation",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-27.0.1-24A446",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "lihenggui/UniXNU_dodge_SM8750",
+        "Biaogo/UniXNU-dodge"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "fajita",
+      "title": "OnePlus 6T (fajita)",
+      "title_zh": "一加 6T（fajita）",
+      "soc": "SDM845",
+      "os_profiles": [],
+      "repositories": [
+        "johnpanos/UniXNU-fajita",
+        "stesen/UniXNU-fajita"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "g0245d",
+      "title": "Gree G0245D (格力手机·色界)",
+      "title_zh": "Gree G0245D (格力手机·色界)",
+      "soc": "msm8996",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "midopix/UniXNU-g0245d",
+        "midopix/UniXNU-g0245d-ios"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "giulia",
+      "title": "OnePlus Ace 5 (giulia)",
+      "title_zh": "一加 Ace 5（giulia）",
+      "soc": "SM8650",
+      "os_profiles": [],
+      "repositories": [
+        "tycykp/UniXNU-OnePlus-Ace5",
+        "349942669lh-art/UniXNU-OnePlus-Ace5"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "hummer",
+      "title": "OnePlus Ace 5 Pro (hummer)",
+      "title_zh": "一加 Ace 5 Pro（hummer）",
+      "soc": "SM8750",
+      "os_profiles": [],
+      "repositories": [
+        "2426120557/UniXNU-hummer",
+        "lengxi233/UniXNU-hummer"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "iceland",
+      "title": "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 12 GB RAM, 256 GB SAMSUNG UFS, 3392x2400) [12GB+256GB adaptation]",
+      "title_zh": "OnePlus Pad 3 Pro (OPD2513 / OP6547L1, SM8850P, 12 GB RAM, 256 GB SAMSUNG UFS, 3392x2400) [12GB+256GB adaptation]",
+      "soc": "SM8850P",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "KMUIPRO/UniXNU-iceland",
+        "zhangxucheng018/UniXNU-iceland"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "j716f",
+      "title": "Lenovo Xiaoxin Pad Pro 2021 (j716f)",
+      "title_zh": "联想小新 Pad Pro 2021（j716f）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Denis0x00/UniXNU-j716f",
+        "EmptyGhost/UniXNU-j716f"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "lmipro",
+      "title": "Redmi K30 Pro Zoom Edition (lmipro)",
+      "title_zh": "Redmi K30 Pro 变焦版（lmipro）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "yang232138/UniXNU-lmipro-v2",
+        "yang232138/UniXNU-lmipro"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "luming",
+      "title": "Xiaomi Civi 5 Pro (luming)",
+      "title_zh": "小米 Civi 5 Pro（luming）",
+      "soc": "SM8735",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "infinityEX-RSXQ/-UniXNU-luming",
+        "infinityEX-RSXQ/UniXNU-luming-f2-ci"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "m2381",
+      "title": "Meizu 20 Classic (m2381)",
+      "title_zh": "魅族 20 Classic（m2381）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "RiverKawa271828/ios-m2381-unixnu",
+        "RiverKawa271828/UniXNU-m2381"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "merlinx",
+      "title": "Xiaomi Redmi Note 9 (merlinx)",
+      "title_zh": "Redmi Note 9（merlinx）",
+      "soc": "MT6768",
+      "os_profiles": [
+        "ios-16.7.16-20H392",
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Dracen-W/UniXNU-merlinx",
+        "Gytis283123/UniXNU-merlinx"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "miro",
+      "title": "Redmi K80 Pro",
+      "title_zh": "Redmi K80 Pro",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Nanawwa/UniXNU-miro",
+        "fangliyan473-svg/UniXNU-miro-ios17"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "myron",
+      "title": "Redmi K90 Pro Max / Poco F8 Ultra (myron)",
+      "title_zh": "Redmi K90 Pro Max / Poco F8 Ultra（myron）",
+      "soc": "SM8850",
+      "os_profiles": [],
+      "repositories": [
+        "zg7681/UniXNU-myron",
+        "Typeun/myron-device"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "oneplus13t",
+      "title": "OnePlus 13T (oneplus13t)",
+      "title_zh": "一加 13T（oneplus13t）",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "IssacL04/UniXNU-Pagani_SM8750",
+        "Shad0w23333/UniXNU-Pagani_SM8750"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "opd2515",
+      "title": "OPPO Pad mini 5G (OPD2515, SM8845P / Alor)",
+      "title_zh": "OPPO Pad mini 5G (OPD2515, SM8845P / Alor)",
+      "soc": "SM8845",
+      "os_profiles": [
+        "ios-16.5-20F66",
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Axiang-dev/UniXNU-opd2515",
+        "nansi00/UniXNU-opd2515"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "pdx203",
+      "title": "Sony Xperia 1 II (pdx203)",
+      "title_zh": "Sony Xperia 1 II（pdx203）",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "chardidathing/UniXNU-pdx203",
+        "shinyquagsire23/UniXNU-pdx203"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "r11",
+      "title": "OPPO R11 (r11)",
+      "title_zh": "OPPO R11（r11）",
+      "soc": "SDM660",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "huhaitao1136-cpu/unixnu-r11",
+        "appleiPodTouch4/unixnu-r11"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "rodin",
+      "title": "Redmi Turbo 4 / POCO X7 Pro (rodin): Dimensity 8400-Ultra, 8/12/16 GiB LPDDR5X, 6.67\" AMOLED 1220x2712, UFS",
+      "title_zh": "Redmi Turbo 4 / POCO X7 Pro (rodin): Dimensity 8400-Ultra, 8/12/16 GiB LPDDR5X, 6.67\" AMOLED 1220x2712, UFS",
+      "soc": "mt6899",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "dianjianhang/UniXNU-rodin",
+        "nvhv460-sketch/UniXNU-rodin"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "sweet",
+      "title": "Redmi Note 10 Pro (sweet)",
+      "title_zh": "Redmi Note 10 Pro（sweet）",
+      "soc": "SM7150",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "CrackerCat/UniXNU-sweet",
+        "zeroninevibedslop/UniXNU-sweet"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "tb128fu",
+      "title": "Lenovo Xiaoxin Pad 2022 (tb128fu)",
+      "title_zh": "联想小新 Pad 2022（tb128fu）",
+      "soc": "SM6225",
+      "os_profiles": [],
+      "repositories": [
+        "xVanTuring/UniXNU-tb128fu",
+        "Riceneeder/UniXNU-tb128fu"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "tb375fc",
+      "title": "Lenovo TB375FC (MT6897 / MT8792)",
+      "title_zh": "Lenovo TB375FC (MT6897 / MT8792)",
+      "soc": "MT6897",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "billyham07/UniXNU-tb375fc",
+        "liimagination/UniXNU-tb375fc"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "tb710fu",
+      "title": "Lenovo Xiaoxin Pad Pro GT (TB710FU)",
+      "title_zh": "Lenovo Xiaoxin Pad Pro GT (TB710FU)",
+      "soc": "SM8650Q-AB",
+      "os_profiles": [
+        "ipados-17.7.11-21H461",
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "bmk-keyeast/UniXNU-tb710fu",
+        "limingerf/UniXNU-tb710fu"
+      ],
+      "port_count": 2,
+      "has_available_record": true
+    },
+    {
+      "board": "thyme",
+      "title": "Xiaomi Mi 10S (thyme)",
+      "title_zh": "小米 10S（thyme）",
+      "soc": "SM8250",
+      "os_profiles": [],
+      "repositories": [
+        "tobyfox1640/UniXNU-thyme",
+        "Coryyi/UniXNU-thyme"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "unicorn",
+      "title": "Xiaomi 12S Pro (unicorn, SM8475): UniXNU UEFI bring-up",
+      "title_zh": "Xiaomi 12S Pro (unicorn, SM8475): UniXNU UEFI bring-up",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "zhouzhoublm/UniXNU-unicorn",
+        "LuoRogers/UniXNU-unicorn"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "wayne",
+      "title": "Xiaomi Mi 6X (2018)",
+      "title_zh": "Xiaomi Mi 6X (2018)",
+      "soc": "SDM660",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "gs240333/UniXNU-wayne",
+        "NIJIKA-529/UniXNU-wayne"
+      ],
+      "port_count": 2,
+      "has_available_record": false
+    },
+    {
+      "board": "a04br3",
+      "title": "Benesse TAB-A04-BR3 (a04br3)",
+      "title_zh": "Benesse TAB-A04-BR3（a04br3）",
+      "soc": "MT8167",
+      "os_profiles": [],
+      "repositories": [
+        "mouseos/UniXNU-a04br3"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "a31pro",
+      "title": "ZTE A31 Pro (A2022H / P875A02), Qualcomm SM8350 / Lahaina",
+      "title_zh": "ZTE A31 Pro (A2022H / P875A02), Qualcomm SM8350 / Lahaina",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "guojunc3/UniXNU-zte-a31pro"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "ace6",
+      "title": "OnePlus Ace 6 PLQ110 (OP6113L1): SM8750 Sun v1, 12 GiB, AA605 panel, S3910 touch",
+      "title_zh": "OnePlus Ace 6 PLQ110 (OP6113L1): SM8750 Sun v1, 12 GiB, AA605 panel, S3910 touch",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "xiaoan919/UniXNU-ace6"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "ace6t",
+      "title": "OnePlus Ace 6T PLR110 / alor; XNU owner-root userland bring-up",
+      "title_zh": "OnePlus Ace 6T PLR110 / alor; XNU owner-root userland bring-up",
+      "soc": "SM8845",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "zhangxucheng018/UniXNU-ace6t"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "alphaplus",
+      "title": "LG G8 ThinQ (LM-G820, alphalm)",
+      "title_zh": "LG G8 ThinQ (LM-G820, alphalm)",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "cocopaim15/UniXNU-alphaplus"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "asphalt",
+      "title": "Lenovo Legion Y700 Gen 2 (2023, TB320FC)",
+      "title_zh": "Lenovo Legion Y700 Gen 2 (2023, TB320FC)",
+      "soc": "SM8475",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "epiloguess/UniXNU-asphalt"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "babylon",
+      "title": "Xiaomi MIX Fold 3",
+      "title_zh": "Xiaomi MIX Fold 3",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "niuzicheng666-source/UniXNU-sheng"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "baldur",
+      "title": "Lenovo Legion Tab Y700 Gen 5 (TB323FU / baldur)",
+      "title_zh": "联想拯救者 Y700 五代（TB323FU / baldur）",
+      "soc": "SM8850P",
+      "os_profiles": [
+        "macos-27.3-26C5035r",
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "UniXNU/UniXNU-baldur"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "bbk-a2",
+      "title": "BBK/EEBBK A2, X2 and X2P tablet (ums512_1h190, Unisoc T610 / UMS512 SharkL5Pro)",
+      "title_zh": "BBK/EEBBK A2, X2 and X2P tablet (ums512_1h190, Unisoc T610 / UMS512 SharkL5Pro)",
+      "soc": "UMS512",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "woshimaniubi8/unixnu-eebbk-a2_x2-ums512"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "beryl",
+      "title": "Legion Y900 11 — single-core XNU early boot",
+      "title_zh": "Legion Y900 11 — single-core XNU early boot",
+      "soc": "MT6991",
+      "os_profiles": [],
+      "repositories": [
+        "peiyu7921/UniXNU-Beryl"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "bitra",
+      "title": "realme GT Neo2 (bitra, RMX3370, SM8250-AC / Snapdragon 870)",
+      "title_zh": "realme GT Neo2 (bitra, RMX3370, SM8250-AC / Snapdragon 870)",
+      "soc": "SM8250-AC",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "mybear123/UniXNU_Bitra"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "bluejay",
+      "title": "Google Pixel 6a (Tensor G1)",
+      "title_zh": "Google Pixel 6a (Tensor G1)",
+      "soc": "GS101",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "tuxmanxd/UniXNU-bluejay"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "blueline",
+      "title": "Google Pixel 3",
+      "title_zh": "Google Pixel 3",
+      "soc": "SDM845",
+      "os_profiles": [
+        "ipados-18.7.11-22H384"
+      ],
+      "repositories": [
+        "Soneoylys/UniXNU-blueline"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "braveark",
+      "title": "Brave Ark tablet (braveark)",
+      "title_zh": "Brave Ark 平板（braveark）",
+      "soc": "SM8635",
+      "os_profiles": [],
+      "repositories": [
+        "tattwamashi/UniXNU-braveark"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "camellia",
+      "title": "Redmi Note 10 5G (camellia)",
+      "title_zh": "Redmi Note 10 5G（camellia）",
+      "soc": "MT6833",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "stanveyjiang/UniXNU-camellia"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "d1x",
+      "title": "Samsung Galaxy Note10 5G (SM-N971N, d1x, Exynos 9825), 12 GB / 256 GB",
+      "title_zh": "Samsung Galaxy Note10 5G (SM-N971N, d1x, Exynos 9825), 12 GB / 256 GB",
+      "soc": "exynos9825",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "KosugiYukina/UniXNU-d1x"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "d2xq",
+      "title": "Samsung Galaxy Note10+ 5G (SM-N9760)",
+      "title_zh": "Samsung Galaxy Note10+ 5G (SM-N9760)",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "awacomplex/UniXNU-d2xq"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "dada",
+      "title": "Xiaomi 15 (dada)",
+      "title_zh": "小米 15（dada）",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "7Night-kqx/UniXNU-dada"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "dandelion",
+      "title": "Redmi 9A (dandelion)",
+      "title_zh": "Redmi 9A（dandelion）",
+      "soc": "MT6765",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "licg89/UniXNU-dandelion"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "dipper",
+      "title": "Xiaomi Mi 8 (dipper)",
+      "title_zh": "小米 8（dipper）",
+      "soc": "SDM845",
+      "os_profiles": [],
+      "repositories": [
+        "hanyaa380/UniXNU-dipper"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "divo",
+      "title": "realme GT6 RMX3800",
+      "title_zh": "realme GT6 RMX3800",
+      "soc": "SM8650",
+      "os_profiles": [],
+      "repositories": [
+        "hdugdttfbky/UniXNU-divo"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "dumpling",
+      "title": "OnePlus 5T",
+      "title_zh": "OnePlus 5T",
+      "soc": "MSM8998",
+      "os_profiles": [],
+      "repositories": [
+        "The-Sunder-islands/UniXNU-dumpling"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "e5",
+      "title": "Rongyue E5 (e5)",
+      "title_zh": "Rongyue E5（e5）",
+      "soc": "UMS9621",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Enceka/UniXNU-e5"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "evb10",
+      "title": "Rockchip RK3588 EVB10 V10",
+      "title_zh": "Rockchip RK3588 EVB10 V10",
+      "soc": "RK3588",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Ken-u/UniXNU-evb10"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "fairlady",
+      "title": "OnePlus 15T (fairlady)",
+      "title_zh": "一加 15T（fairlady）",
+      "soc": "SM8850",
+      "os_profiles": [],
+      "repositories": [
+        "Osilvfe/UniXNU-fairlady"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "flashlm",
+      "title": "LG V50 ThinQ (LM-V500, flashlm)",
+      "title_zh": "LG V50 ThinQ (LM-V500, flashlm)",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "drx1x2/UniXNU-flashlm"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "g0345d",
+      "title": "Gree G0345D (格力手机 G3)",
+      "title_zh": "Gree G0345D (格力手机 G3)",
+      "soc": "msm8996",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "Yuanchu000I/UniXUN-g0345d"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "garnet",
+      "title": "Preliminary garnet bring-up; not bootable",
+      "title_zh": "Preliminary garnet bring-up; not bootable",
+      "soc": "SM7435",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Scarpy19/UniXNU-garnet"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "gauguin",
+      "title": "Motorola Moto G 5G (gauguin)",
+      "title_zh": "摩托罗拉 Moto G 5G（gauguin）",
+      "soc": "SM7225",
+      "os_profiles": [],
+      "repositories": [
+        "lvyufeng/UniXNU-gauguin"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "ginkgo",
+      "title": "Xiaomi Redmi Note 8 (ginkgo, SM6125, Tianma NT36672A, 4GB/64GB eMMC)",
+      "title_zh": "Xiaomi Redmi Note 8 (ginkgo, SM6125, Tianma NT36672A, 4GB/64GB eMMC)",
+      "soc": "SM6125",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "redmagikarp13/UniXNU-ginkgo"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "grus",
+      "title": "Xiaomi Mi 9 SE",
+      "title_zh": "Xiaomi Mi 9 SE",
+      "soc": "SDM710",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "liuyangsenliu/UniXNU-grus"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "gtaxllte",
+      "title": "Samsung Galaxy Tab A 10.1 (2016) LTE (SM-T585)",
+      "title_zh": "Samsung Galaxy Tab A 10.1 (2016) LTE (SM-T585)",
+      "soc": "Exynos 7870",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "ahmedraafat-official/UniXNU-gtaxllte"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "gts7fewifi",
+      "title": "Samsung Galaxy Tab S7 FE Wi-Fi (SM-T733)",
+      "title_zh": "三星 Galaxy Tab S7 FE Wi-Fi（SM-T733）",
+      "soc": "SM7325",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "RigoLigoRLC/unixnu-sm-t733"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "gts7xlwifi",
+      "title": "Samsung Galaxy Tab S7+ Wi-Fi (SM-T970, gts7xlwifi): iPadOS desktop, 8 cores, GPU, touch, USB console, battery",
+      "title_zh": "Samsung Galaxy Tab S7+ Wi-Fi (SM-T970, gts7xlwifi): iPadOS desktop, 8 cores, GPU, touch, USB console, battery",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "rui12366B/UniXNU-gts7xlwifi"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "gts8wifi",
+      "title": "Samsung Galaxy Tab S8 Wi-Fi (SM-X700, gts8wifi)",
+      "title_zh": "Samsung Galaxy Tab S8 Wi-Fi (SM-X700, gts8wifi)",
+      "soc": "SM8450",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Jakjjeong/UniXNU-gts8wifi"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "gts9u",
+      "title": "Samsung Galaxy Tab S9 Ultra 5G",
+      "title_zh": "Samsung Galaxy Tab S9 Ultra 5G",
+      "soc": "SM8550",
+      "os_profiles": [],
+      "repositories": [
+        "CyberK1911/UniXNU-gts9u"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "gts9uwifi",
+      "title": "Samsung Galaxy Tab S9 Ultra Wi-Fi (gts9uwifi)",
+      "title_zh": "三星 Galaxy Tab S9 Ultra Wi-Fi（gts9uwifi）",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Zc4777/UniXNU-gts9uwifi"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "guacamole",
+      "title": "OnePlus 7 Pro (guacamole)",
+      "title_zh": "OnePlus 7 Pro（guacamole）",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "wochgn/UniXNU-guacamole"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "guamp",
+      "title": "Motorola Moto G9 Play (guamp)",
+      "title_zh": "摩托罗拉 Moto G9 Play（guamp）",
+      "soc": "SM6115",
+      "os_profiles": [],
+      "repositories": [
+        "itsChris122/UniXNU-guamp"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "h7000",
+      "title": "BBK S5 (h7000)",
+      "title_zh": "BBK S5 (h7000)",
+      "soc": "SDM660",
+      "os_profiles": [
+        "ipados-16.6.1-20G81"
+      ],
+      "repositories": [
+        "CHmojin/h7000-unixnu"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "hawaii",
+      "title": "Motorola Moto E32 (XT2227-1), Unisoc UMS9230 / Tiger T606",
+      "title_zh": "Motorola Moto E32 (XT2227-1), Unisoc UMS9230 / Tiger T606",
+      "soc": "UMS9230",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "lu4nn3ry/hawaii-unixnu"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "hero2lte",
+      "title": "Samsung Galaxy S7 Edge (hero2lte)",
+      "title_zh": "三星 Galaxy S7 Edge（hero2lte）",
+      "soc": "Exynos 8890",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "DokuroMitsukai/UniXNU-hero2lte"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "hotdog",
+      "title": "OnePlus 7T Pro (HD1910/HD1911/HD1913)",
+      "title_zh": "OnePlus 7T Pro (HD1910/HD1911/HD1913)",
+      "soc": "SM8150",
+      "os_profiles": [],
+      "repositories": [
+        "ampekk/UniXNU-hotdog"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "judyp",
+      "title": "LG V35 ThinQ",
+      "title_zh": "LG V35 ThinQ",
+      "soc": "SDM845",
+      "os_profiles": [],
+      "repositories": [
+        "geeeeeeeeeeeeeeeek/lgv35-unixnu-judyp"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "kenzo",
+      "title": "Xiaomi Redmi Note 3 (Kenzo) Snapdragon 650",
+      "title_zh": "Xiaomi Redmi Note 3 (Kenzo) Snapdragon 650",
+      "soc": "MSM8956",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "CodeDevB7/UniXNU-kenzo"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "komodo",
+      "title": "Google Pixel 9 Pro XL (komodo)",
+      "title_zh": "Google Pixel 9 Pro XL（komodo）",
+      "soc": "zumapro",
+      "os_profiles": [],
+      "repositories": [
+        "Trijal08/UniXNU-komodo"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "ktm",
+      "title": "OnePlus Ace 6 (ktm)",
+      "title_zh": "OnePlus Ace 6 (ktm)",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "int57214152/UniXNU-ktm"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "lafa",
+      "title": "realme GT8 Pro (lafa) RMX5200: UniXNU bring-up",
+      "title_zh": "realme GT8 Pro (lafa) RMX5200: UniXNU bring-up",
+      "soc": "SM8850",
+      "os_profiles": [],
+      "repositories": [
+        "ky554640/UniXNU-lafa"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "latitude-7455",
+      "title": "Dell Latitude 7455 (Snapdragon X Elite X1E-80-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI",
+      "title_zh": "Dell Latitude 7455 (Snapdragon X Elite X1E-80-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI",
+      "soc": "X1E-80-100",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "haol666/UniXNU-latitude-7455"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "lavender",
+      "title": "Xiaomi Redmi Note 7 (eMMC, 4 GB DRAM, 1080x2340 panel)",
+      "title_zh": "Xiaomi Redmi Note 7 (eMMC, 4 GB DRAM, 1080x2340 panel)",
+      "soc": "SDM660",
+      "os_profiles": [],
+      "repositories": [
+        "Chromitsune/UniXNU-Lavender"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "lemonades",
+      "title": "OnePlus 9R (lemonades)",
+      "title_zh": "一加 9R（lemonades）",
+      "soc": "SM8250",
+      "os_profiles": [],
+      "repositories": [
+        "soooink/UniXNU-lemonades"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "m2582",
+      "title": "Meizu 22 (M2582, SM8735 Tuna, Adreno 825)",
+      "title_zh": "Meizu 22 (M2582, SM8735 Tuna, Adreno 825)",
+      "soc": "SM8735",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "MEIZU-22-SM8735-Development/UniXNU-MEIZU-22"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "madrid",
+      "title": "Xiaomi 18 Pro Max, offline hardware survey",
+      "title_zh": "Xiaomi 18 Pro Max, offline hardware survey",
+      "soc": "SM8975",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Logic-Studio/UniXNU-madrid"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "malachite",
+      "title": "POCO X7 / Redmi Note 14 Pro 5G (malachite)",
+      "title_zh": "POCO X7 / Redmi Note 14 Pro 5G（malachite）",
+      "soc": "MT6878",
+      "os_profiles": [],
+      "repositories": [
+        "ghidgdsr/uefi-malachite"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "meizu15",
+      "title": "Meizu 15 (M8810, eMMC, 4 GB DRAM, 1080x1920 AMOLED panel)",
+      "title_zh": "Meizu 15 (M8810, eMMC, 4 GB DRAM, 1080x1920 AMOLED panel)",
+      "soc": "SDM660",
+      "os_profiles": [],
+      "repositories": [
+        "1359352487-droid/meizu15-unixnu"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "mh2lm",
+      "title": "LG G8X ThinQ (LM-G850, mh2lm)",
+      "title_zh": "LG G8X ThinQ (LM-G850, mh2lm)",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "shenli99/UniXNU-mh2lm"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "miatoll",
+      "title": "Xiaomi Redmi Note 9S / 9 Pro / Note 10 Lite / POCO M2 Pro",
+      "title_zh": "Xiaomi Redmi Note 9S / 9 Pro / Note 10 Lite / POCO M2 Pro",
+      "soc": "SM7125",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "qdizax-w/UniXNU-miatoll"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "nash",
+      "title": "Motorola Moto Z2 Force (nash)",
+      "title_zh": "摩托罗拉 Moto Z2 Force（nash）",
+      "soc": "MSM8998",
+      "os_profiles": [],
+      "repositories": [
+        "fcxuhaq3/UniXNU-nash"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "negroni",
+      "title": "OnePlus 10 Pro 5G (negroni)",
+      "title_zh": "一加 10 Pro 5G（negroni）",
+      "soc": "SM8450",
+      "os_profiles": [],
+      "repositories": [
+        "pawlickerr/UniXNU-negroni"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "nio",
+      "title": "MOTO Edge S (XT2125-4) / SM8250-AC UniXNU bring-up",
+      "title_zh": "MOTO Edge S (XT2125-4) / SM8250-AC UniXNU bring-up",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "18178786617/UniXNU-nio"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "nx721j",
+      "title": "ZTE Nubia Z60 Ultra (nx721j)",
+      "title_zh": "中兴努比亚 Z60 Ultra（nx721j）",
+      "soc": "Pineapple",
+      "os_profiles": [],
+      "repositories": [
+        "SangLuoCN/UniXNU-Nubia-Z60U"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "nx729j",
+      "title": "Nubia RedMagic 8 Pro / 8 Pro+ (nx729j)",
+      "title_zh": "努比亚红魔 8 Pro / 8 Pro+（nx729j）",
+      "soc": "SM8550",
+      "os_profiles": [],
+      "repositories": [
+        "2713385115/UniXNU-nx729j"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "odin3",
+      "title": "AYN Odin 3 (Dragonwing Q8, SM8750), 16 GiB",
+      "title_zh": "AYN Odin 3 (Dragonwing Q8, SM8750), 16 GiB",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "darkplace/UniXNU-Odin3"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "onclite",
+      "title": "Xiaomi Redmi 7 / Redmi Y3 (onclite), Qualcomm MSM8953 Snapdragon 632, 3 GiB RAM",
+      "title_zh": "Xiaomi Redmi 7 / Redmi Y3 (onclite), Qualcomm MSM8953 Snapdragon 632, 3 GiB RAM",
+      "soc": "MSM8953",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "bodammadob/UniXNU-onclite"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "onyx",
+      "title": "Redmi Turbo 4 Pro",
+      "title_zh": "Redmi Turbo 4 Pro",
+      "soc": "SM8735",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Firef1yfly/UniXNU-onyx"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "opd2404",
+      "title": "OnePlus Pad Pro OPD2404 / OP5D77L1, native 16 KiB macOS port",
+      "title_zh": "OnePlus Pad Pro OPD2404 / OP5D77L1, native 16 KiB macOS port",
+      "soc": "SM8650",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "breezeczz/UniXNU-caihong"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "opd2511",
+      "title": "OPPO Pad 5 Pro (OPD2511, OP6546L1, canoe): UniXNU bring-up",
+      "title_zh": "OPPO Pad 5 Pro (OPD2511, OP6546L1, canoe): UniXNU bring-up",
+      "soc": "SM8850P",
+      "os_profiles": [],
+      "repositories": [
+        "zhang1240/UniXNU-opd2511"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "opi5plus",
+      "title": "Orange Pi 5 Plus (RK3588, 8 GB, SD only, HDMI only)",
+      "title_zh": "Orange Pi 5 Plus (RK3588, 8 GB, SD only, HDMI only)",
+      "soc": "RK3588",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Hange777/UniXNU-opi5plus"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "orangepi5",
+      "title": "Orange Pi 5 (Rockchip RK3588S)",
+      "title_zh": "Orange Pi 5 (Rockchip RK3588S)",
+      "soc": "RK3588",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Ken-u/UniXNU-orangepi5"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "pandora",
+      "title": "Xiaomi 17 Pro (pandora)",
+      "title_zh": "小米 17 Pro（pandora）",
+      "soc": "SM8850",
+      "os_profiles": [],
+      "repositories": [
+        "ShueiTsuki/data-a-live"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "panther",
+      "title": "Google Pixel 7 (Tensor G2)",
+      "title_zh": "Google Pixel 7 (Tensor G2)",
+      "soc": "gs201",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "jiracipika/UniXNU-panther"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pclm10",
+      "title": "OPPO Reno Ace (PCLM10 / Project 19081, Snapdragon 855+ SM8150-AC)",
+      "title_zh": "OPPO Reno Ace (PCLM10 / Project 19081, Snapdragon 855+ SM8150-AC)",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "shmilylee409-a11y/UniXNU-pclm10"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "pd1936",
+      "title": "vivo iQOO Neo 855 (V1936A, PD1936), SM8150 v2, 1080x2340 AMOLED @62Hz, UFS 3.x",
+      "title_zh": "vivo iQOO Neo 855 (V1936A, PD1936), SM8150 v2, 1080x2340 AMOLED @62Hz, UFS 3.x",
+      "soc": "SM8150",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "DrrrrrrZM/UniXNU-pd1936"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pd2049",
+      "title": "vivo iQOO 7 V2049A early XNU bring-up",
+      "title_zh": "vivo iQOO 7 V2049A early XNU bring-up",
+      "soc": "SM8350",
+      "os_profiles": [],
+      "repositories": [
+        "Kaurisss/UniXNU-PD2049"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pd2301",
+      "title": "iQOO Neo8 (PD2301, SM8475): UniXNU bring-up derived from Pong/zizhan",
+      "title_zh": "iQOO Neo8 (PD2301, SM8475): UniXNU bring-up derived from Pong/zizhan",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "QDYNPC/pd2301-unixnu"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pdx234",
+      "title": "Sony XQ-DQ72 / PDX-234: Android-preserving UEFI candidate, menu/root deployment not yet qualified",
+      "title_zh": "Sony XQ-DQ72 / PDX-234: Android-preserving UEFI candidate, menu/root deployment not yet qualified",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ios-27.0.1-24A446-iphone14"
+      ],
+      "repositories": [
+        "Sulee7z/UniXNU-pdx234-public"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "penang",
+      "title": "Motorola moto g53 5G (XT2335, SM4350 holi): iOS 26 without PAC",
+      "title_zh": "Motorola moto g53 5G (XT2335, SM4350 holi): iOS 26 without PAC",
+      "soc": "SM4350",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Peticali/UniXNU-penang"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "perseus",
+      "title": "Xiaomi Mi MIX 3 Palace Museum Edition (perseus), SDM845, 10 GB RAM, 1080x2340",
+      "title_zh": "Xiaomi Mi MIX 3 Palace Museum Edition (perseus), SDM845, 10 GB RAM, 1080x2340",
+      "soc": "SDM845",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "likeulike/UniXNU-perseus"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pgp110",
+      "title": "OnePlus Ace Pro (PGP110/SM8475): UniXNU bring-up",
+      "title_zh": "OnePlus Ace Pro (PGP110/SM8475): UniXNU bring-up",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "qcater/unixnu-pgp110"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "phy120",
+      "title": "OPPO Find X7 Ultra (PHY120)",
+      "title_zh": "OPPO Find X7 Ultra（PHY120）",
+      "soc": "SM8650",
+      "os_profiles": [],
+      "repositories": [
+        "peiyuesheng666/UniXNU-PHY120"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pje110",
+      "title": "OnePlus Ace 3 (PJE110)",
+      "title_zh": "一加 Ace 3（PJE110）",
+      "soc": "UNKNOWN",
+      "os_profiles": [],
+      "repositories": [
+        "ledgerliu/UniXNU-pje110"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "planck",
+      "title": "HUAWEI MateBook E 2019 (SDM850)",
+      "title_zh": "HUAWEI MateBook E 2019 (SDM850)",
+      "soc": "SDM845",
+      "os_profiles": [],
+      "repositories": [
+        "hacksynth/UniXNU-planck"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pma120",
+      "title": "OPPO Find X9 Ultra",
+      "title_zh": "OPPO Find X9 Ultra",
+      "soc": "SM8850",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Sunshineix/UniXNU-pma120"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "psyche",
+      "title": "Xiaomi 12X (psyche, 2112123AC / 2112123AG)",
+      "title_zh": "Xiaomi 12X (psyche, 2112123AC / 2112123AG)",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "C4i-0825/UniXNU-psyche"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "pudding",
+      "title": "Xiaomi 17 (pudding, qcom,canoe, SM8850)",
+      "title_zh": "Xiaomi 17 (pudding, qcom,canoe, SM8850)",
+      "soc": "SM8850",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "daisukiKaffuChino/UniXNU-pudding"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "pyxis",
+      "title": "Xiaomi Mi 9 Lite",
+      "title_zh": "Xiaomi Mi 9 Lite",
+      "soc": "SDM710",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "qliazar/UniXNU-pyxis"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "q2q",
+      "title": "Galaxy Z Fold3 (q2q)",
+      "title_zh": "Galaxy Z Fold3（q2q）",
+      "soc": "SM8350",
+      "os_profiles": [],
+      "repositories": [
+        "agcarbajo/UniXNU-q2q"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "qemu",
+      "title": "QEMU virt",
+      "title_zh": "QEMU virt",
+      "soc": "QEMU virt",
+      "os_profiles": [],
+      "repositories": [
+        "xVanTuring/UniXNU-qemu"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "r8q",
+      "title": "Samsung Galaxy S20 FE",
+      "title_zh": "Samsung Galaxy S20 FE",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Camgobeg/Unixnu-r8q"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "rmx1971",
+      "title": "Realme 5 Pro",
+      "title_zh": "Realme 5 Pro",
+      "soc": "SDM710",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "AppleCampus/UniXNU-rmx1971"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "rmx3551",
+      "title": "realme GT2 Master Explorer (RMX3551): UniXNU UEFI bring-up",
+      "title_zh": "realme GT2 Master Explorer (RMX3551): UniXNU UEFI bring-up",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "Axiang-dev/UniXNU-rmx3551"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "rmx3823",
+      "title": "realme GT5 240W (RMX3823), kalama, 24 GiB, 1240x2772 AMOLED",
+      "title_zh": "realme GT5 240W (RMX3823), kalama, 24 GiB, 1240x2772 AMOLED",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Janit8r/UniXNU-rmx3823-new"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "rothko",
+      "title": "Xiaomi Redmi K70 Ultra (rothko, MediaTek Dimensity 9300)",
+      "title_zh": "Xiaomi Redmi K70 Ultra (rothko, MediaTek Dimensity 9300)",
+      "soc": "MT6989",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "woaphone/UniXNU-rothko"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "ruby",
+      "title": "Xiaomi Redmi Note 12 Pro 5G (ruby, MediaTek Dimensity 1080 / MT6877)",
+      "title_zh": "Xiaomi Redmi Note 12 Pro 5G (ruby, MediaTek Dimensity 1080 / MT6877)",
+      "soc": "MT6877",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "lky005/UniXNU-ruby"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "salami",
+      "title": "OnePlus 11 5G CPH2451",
+      "title_zh": "OnePlus 11 5G CPH2451",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ios-27.0.1-24A446"
+      ],
+      "repositories": [
+        "justinthebergejr/UniXNU-salami"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "sheng-macos",
+      "title": "Xiaomi Pad 6S Pro (macOS)",
+      "title_zh": "小米平板 6S Pro（macOS）",
+      "soc": "SM8550",
+      "os_profiles": [],
+      "repositories": [
+        "CrossDarwin/macOS-ForSheng"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "sm-t970",
+      "title": "Samsung Galaxy Tab S7+ Wi-Fi (SM-T970, gts7xlwifi), single-core platform bootstrap",
+      "title_zh": "Samsung Galaxy Tab S7+ Wi-Fi (SM-T970, gts7xlwifi), single-core platform bootstrap",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "CakeAL/UniXNU-sm-t970"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "socrates",
+      "title": "Redmi K60 Pro (socrates) SM8550 bring-up",
+      "title_zh": "Redmi K60 Pro (socrates) SM8550 bring-up",
+      "soc": "SM8550",
+      "os_profiles": [
+        "ios-27.0.1-24A446-v57ap"
+      ],
+      "repositories": [
+        "xiayiyuan/UniXNU-socrates"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "star",
+      "title": "Xiaomi 11 Ultra (M2102K1C, SM8350/Lahaina, 12 GB RAM, 1440x3200)",
+      "title_zh": "Xiaomi 11 Ultra (M2102K1C, SM8350/Lahaina, 12 GB RAM, 1440x3200)",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "lsqgg/UniXNU-star"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "starlte",
+      "title": "Samsung Galaxy S9 (starlte, SM-G960F, Exynos 9810): HakiOS, iOS 16.5 on XNU; not built on the UniXNU tree",
+      "title_zh": "Samsung Galaxy S9 (starlte, SM-G960F, Exynos 9810): HakiOS, iOS 16.5 on XNU; not built on the UniXNU tree",
+      "soc": "Exynos 9810",
+      "os_profiles": [
+        "ios-16.5-20F66"
+      ],
+      "repositories": [
+        "Scion-Project/scion-starlte"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "t610yp",
+      "title": "Unisoc UMS512 / T610YP",
+      "title_zh": "Unisoc UMS512 / T610YP",
+      "soc": "unisoc-ums512-sharkl5pro-t610yp",
+      "os_profiles": [],
+      "repositories": [
+        "hxzbaka/UniXNU-t610yp"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "tb322fc",
+      "title": "Lenovo Legion Tab Y700 Gen 4 (TB322FC / elden, SM8750P): clean-room macOS 27.3 bring-up",
+      "title_zh": "Lenovo Legion Tab Y700 Gen 4 (TB322FC / elden, SM8750P): clean-room macOS 27.3 bring-up",
+      "soc": "SM8750P",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "5aaee9/tb322fc-unixnu-macos"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "tb365fc",
+      "title": "Lenovo Xiaoxin Pad 12.1 (2025), Lenovo TB365FC (board cava_prc_consumer_wifi)",
+      "title_zh": "Lenovo Xiaoxin Pad 12.1 (2025), Lenovo TB365FC (board cava_prc_consumer_wifi)",
+      "soc": "MT6835",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "LittleStar-OuO/UniXNU-tb365fc"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "tb371fc",
+      "title": "Lenovo Xiaoxin Pad Pro 12.7 (2023) / TB371FC",
+      "title_zh": "Lenovo Xiaoxin Pad Pro 12.7 (2023) / TB371FC",
+      "soc": "SM8250",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "xiuyityer/UniXNU-tb371fc"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "thor",
+      "title": "Xiaomi 12S Ultra (thor): UniXNU UEFI bring-up",
+      "title_zh": "Xiaomi 12S Ultra (thor): UniXNU UEFI bring-up",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "SFZ97/UniXNU-thor"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "tundra",
+      "title": "Motorola moto s30 pro (tundra)",
+      "title_zh": "Motorola moto s30 pro (tundra)",
+      "soc": "SM8350",
+      "os_profiles": [],
+      "repositories": [
+        "Meltemi-9264/unixnu-tundra"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "udon",
+      "title": "OnePlus Ace 2 / 11R (udon)",
+      "title_zh": "一加 Ace 2 / 11R（udon）",
+      "soc": "SM8475",
+      "os_profiles": [],
+      "repositories": [
+        "takasugl/UniXNU-udon"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "unisoc",
+      "title": "Unisoc devices",
+      "title_zh": "Unisoc 设备",
+      "soc": "Unisoc",
+      "os_profiles": [],
+      "repositories": [
+        "hxzbaka/UniXNU-Unisoc"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "unixnu-build",
+      "title": "Build configuration (device unspecified)",
+      "title_zh": "构建配置（设备未注明）",
+      "soc": "build tree",
+      "os_profiles": [],
+      "repositories": [
+        "iskssksjjsjjzjs/unixnu-build"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "venus",
+      "title": "Xiaomi Mi 11 M2011K2C: single-CPU platform bring-up",
+      "title_zh": "Xiaomi Mi 11 M2011K2C: single-CPU platform bring-up",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Sulee7z/UniXNU-venus"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "vili",
+      "title": "Xiaomi 11T Pro (vili, 2107113SG), SM8350 / Snapdragon 888",
+      "title_zh": "Xiaomi 11T Pro (vili, 2107113SG), SM8350 / Snapdragon 888",
+      "soc": "SM8350",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "LittleBlue7577/UniXNU-vili"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "vince",
+      "title": "Xiaomi Redmi 5 Plus (vince, Snapdragon 625, 8x Cortex-A53)",
+      "title_zh": "Xiaomi Redmi 5 Plus (vince, Snapdragon 625, 8x Cortex-A53)",
+      "soc": "MSM8953",
+      "os_profiles": [],
+      "repositories": [
+        "zjh3215588/unixnu-vince"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "violin",
+      "title": "Xiaomi Pad 7S Pro (O81A, XRING O1)",
+      "title_zh": "Xiaomi Pad 7S Pro (O81A, XRING O1)",
+      "soc": "XRING O1",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "liang1228/UniXNU-violin"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "whyred",
+      "title": "Xiaomi Redmi Note 5 (whyred)",
+      "title_zh": "Xiaomi Redmi Note 5 (whyred)",
+      "soc": "SDM636",
+      "os_profiles": [
+        "ios-16.7.16-20H392"
+      ],
+      "repositories": [
+        "N1709/UniXNU-whyred"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "wuji",
+      "title": "Lenovo Legion Y700 Wuji (TB324ZC, qcom,canoe, SM8850, 12 GiB)",
+      "title_zh": "Lenovo Legion Y700 Wuji (TB324ZC, qcom,canoe, SM8850, 12 GiB)",
+      "soc": "SM8850",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "K1ym/UniXNU-wuji"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "x1s",
+      "title": "Samsung Galaxy S20 5G (SM-G981B): experimental iOS 27 port (iPhone 14 Pro identity)",
+      "title_zh": "Samsung Galaxy S20 5G (SM-G981B): experimental iOS 27 port (iPhone 14 Pro identity)",
+      "soc": "Exynos990",
+      "os_profiles": [],
+      "repositories": [
+        "steadyakh/unixnu-x1s"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "x9",
+      "title": "OPPO Find X9 (x9)",
+      "title_zh": "OPPO Find X9（x9）",
+      "soc": "MT6993",
+      "os_profiles": [],
+      "repositories": [
+        "tosasitill/unixnu_x9"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "xuanyuan",
+      "title": "Xiaomi 15 Ultra native arm64e kernel bring-up",
+      "title_zh": "Xiaomi 15 Ultra native arm64e kernel bring-up",
+      "soc": "SM8750",
+      "os_profiles": [
+        "ipados-27.0.1-24A446"
+      ],
+      "repositories": [
+        "Chiron525/UniXNU-xuanyuan"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "xun",
+      "title": "Xiaomi Redmi Pad SE 11\" (xun)",
+      "title_zh": "Xiaomi Redmi Pad SE 11\" (xun)",
+      "soc": "SM6225",
+      "os_profiles": [],
+      "repositories": [
+        "losthappines/UniXNU-xun"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "yoga-slim7x",
+      "title": "Lenovo Yoga Slim 7x (Snapdragon X Elite X1E-78-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI",
+      "title_zh": "Lenovo Yoga Slim 7x (Snapdragon X Elite X1E-78-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI",
+      "soc": "X1E-78-100",
+      "os_profiles": [
+        "macos-27.3-26C5035r"
+      ],
+      "repositories": [
+        "ccmd16/UniXNU-yoga-slim7x"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "yudi",
+      "title": "Xiaomi Pad 6 Max 14",
+      "title_zh": "Xiaomi Pad 6 Max 14",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "Jones119/UniXNU-yudi"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "yunluo",
+      "title": "Redmi Pad format-2 qualification candidate; boot Mu and cust UniXNU must remain separate",
+      "title_zh": "Redmi Pad format-2 qualification candidate; boot Mu and cust UniXNU must remain separate",
+      "soc": "MT6789",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "woaphone/UniXNU-yunluo"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    },
+    {
+      "board": "zeta",
+      "title": "Microsoft Surface Duo 2 (zeta)",
+      "title_zh": "Microsoft Surface Duo 2（zeta）",
+      "soc": "SM8350",
+      "os_profiles": [],
+      "repositories": [
+        "none24smu/UniXNU-zeta"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "zeus",
+      "title": "Xiaomi 12 Pro (zeus)",
+      "title_zh": "Xiaomi 12 Pro (zeus)",
+      "soc": "SM8450",
+      "os_profiles": [
+        "ios-26.5.2-23F84"
+      ],
+      "repositories": [
+        "amethyst8118/UniXNU-zeus"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "zizhan",
+      "title": "Xiaomi MIX Fold 2 (zizhan, SM8475): UniXNU bring-up derived from Pong",
+      "title_zh": "Xiaomi MIX Fold 2 (zizhan, SM8475): UniXNU bring-up derived from Pong",
+      "soc": "SM8475",
+      "os_profiles": [
+        "ipados-18.7.10-22H374"
+      ],
+      "repositories": [
+        "qiumochen/UniXNU-zizhan"
+      ],
+      "port_count": 1,
+      "has_available_record": false
+    },
+    {
+      "board": "zorn",
+      "title": "Redmi K80 (zorn)",
+      "title_zh": "Redmi K80（zorn）",
+      "soc": "SM8650",
+      "os_profiles": [
+        "ipados-17.7.11-21H461"
+      ],
+      "repositories": [
+        "kerrinz/UniXNU-zorn"
+      ],
+      "port_count": 1,
+      "has_available_record": true
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+services:
+  unixnu-bench:
+    build: .
+    container_name: unixnu-bench
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      UNIXNU_BENCH_DB_PATH: /data/unixnu_bench.db
+      # Configure your GitHub OAuth App credentials (required to run & submit benchmarks)
+      GITHUB_CLIENT_ID: "${GITHUB_CLIENT_ID:-}"
+      GITHUB_CLIENT_SECRET: "${GITHUB_CLIENT_SECRET:-}"
+      GITHUB_CALLBACK_URL: "${GITHUB_CALLBACK_URL:-}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+      UNIXNU_BENCH_ADMIN_TOKEN: "${UNIXNU_BENCH_ADMIN_TOKEN:-}"
+      UNIXNU_BENCH_CORS_ORIGINS: "*"
+    volumes:
+      - unixnu_bench_data:/data
+
+volumes:
+  unixnu_bench_data:

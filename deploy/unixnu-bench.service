@@ -1,0 +1,14 @@
+[Unit]
+Description=UniXNU-Bench Leaderboard Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/UniXNU-Bench
+EnvironmentFile=-/opt/UniXNU-Bench/.env
+ExecStart=/opt/UniXNU-Bench/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

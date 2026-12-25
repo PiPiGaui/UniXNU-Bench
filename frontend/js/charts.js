@@ -1,0 +1,123 @@
+/** Pure SVG telemetry charts: 5-axis radar, comparison bars, and CPU cluster topology */
+
+export function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function fmtNum(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "—";
+  return Number(val).toLocaleString("en-US");
+}
+
+export function osBadgeHtml(os) {
+  const fam = (os && os.family) || "Other";
+  const cls = fam === "macOS" ? "badge-macos" : fam === "iPadOS" ? "badge-ipados" : fam === "iOS" ? "badge-ios" : "badge-muted";
+  const ver = os && os.version ? ` ${os.version}` : "";
+  return `<span class="badge ${cls}">${escapeHtml(fam + ver)}</span>`;
+}
+
+export function pageBadgeHtml(bytes) {
+  const label = bytes === 16384 ? "16K" : "4K";
+  return `<span class="badge badge-muted mono">${label}</span>`;
+}
+
+export function gpuBackendBadgeHtml(backend) {
+  if (!backend || backend === "None") return `<span class="badge badge-muted">No GPU</span>`;
+  if (backend === "NativeMetal") return `<span class="badge badge-verified">NativeMetal</span>`;
+  if (backend === "VulkanCompat") return `<span class="badge badge-warn">VulkanCompat</span>`;
+  return `<span class="badge badge-muted">${escapeHtml(backend)}</span>`;
+}
+
+const SERIES_COLORS = [
+  { stroke: "#38bdf8", fill: "rgba(56, 189, 248, 0.22)" },
+  { stroke: "#a855f7", fill: "rgba(168, 85, 247, 0.20)" },
+  { stroke: "#10b981", fill: "rgba(16, 185, 129, 0.20)" },
+  { stroke: "#f59e0b", fill: "rgba(245, 158, 11, 0.20)" },
+];
+
+/**
+ * Render a 5-axis SVG Radar Chart.
+ * @param {Array<{label: string, values: number[]}>} series - values normalized 0..1 for [Overall, Single, Multi, Memory, GPU]
+ * @param {string[]} axisLabels
+ */
+export function renderRadarSvg(series, axisLabels) {
+  const size = 290;
+  const cx = size / 2;
+  const cy = size / 2 + 6;
+  const radius = 98;
+  const count = axisLabels.length;
+
+  const pointAt = (idx, scale) => {
+    const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / count;
+    return [cx + Math.cos(angle) * radius * scale, cy + Math.sin(angle) * radius * scale];
+  };
+
+  const rings = [0.25, 0.5, 0.75, 1].map((r) => {
+    const pts = Array.from({ length: count }, (_, i) => pointAt(i, r).map((n) => n.toFixed(1)).join(",")).join(" ");
+    return `<polygon points="${pts}" fill="none" stroke="currentColor" stroke-opacity="${r === 1 ? 0.22 : 0.1}" stroke-width="1" />`;
+  });
+
+  const spokes = axisLabels.map((label, i) => {
+    const [x2, y2] = pointAt(i, 1);
+    const [lx, ly] = pointAt(i, 1.22);
+    const anchor = Math.abs(lx - cx) < 10 ? "middle" : lx < cx ? "end" : "start";
+    return `
+      <line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="currentColor" stroke-opacity="0.12" stroke-width="1" />
+      <text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${anchor}" fill="var(--text-secondary)" font-size="11" font-weight="600">${escapeHtml(label)}</text>
+    `;
+  });
+
+  const polygons = series.map((s, si) => {
+    const col = SERIES_COLORS[si % SERIES_COLORS.length];
+    const coords = s.values.map((v, i) => pointAt(i, Math.max(0.06, Math.min(1, v))));
+    const pts = coords.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ");
+    const dots = coords
+      .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="${col.stroke}" stroke="var(--bg-card-solid)" stroke-width="1.5" />`)
+      .join("");
+    return `
+      <polygon points="${pts}" fill="${col.fill}" stroke="${col.stroke}" stroke-width="2" stroke-linejoin="round" />
+      ${dots}
+    `;
+  });
+
+  const legend = series.length > 1
+    ? `<div class="radar-legend">${series
+        .map((s, i) => {
+          const col = SERIES_COLORS[i % SERIES_COLORS.length];
+          return `<span class="radar-legend-item"><span class="radar-swatch" style="background:${col.stroke}"></span>${escapeHtml(s.label)}</span>`;
+        })
+        .join("")}</div>`
+    : "";
+
+  return `
+    <div class="radar-box">
+      <svg viewBox="0 0 ${size} ${size}" width="100%" style="max-width:300px;color:var(--text-muted);" role="img" aria-label="Performance radar chart">
+        ${rings.join("")}
+        ${spokes.join("")}
+        ${polygons.join("")}
+      </svg>
+      ${legend}
+    </div>
+  `;
+}
+
+export function renderClusterTopology(clusters, totalCores) {
+  if (!clusters || !clusters.length) {
+    return `<div class="cluster-bar"><div class="cluster-seg cluster-p" style="flex:1">${totalCores || 8}× ARM64 Cores</div></div>`;
+  }
+  const segs = clusters
+    .map((c) => {
+      const cls = c.role === "Prime" ? "cluster-prime" : c.role === "P" ? "cluster-p" : "cluster-e";
+      const mhz = c.max_mhz ? ` · ${(c.max_mhz / 1000).toFixed(2)} GHz` : "";
+      return `<div class="cluster-seg ${cls}" style="flex:${c.count}" title="${escapeHtml(`${c.count}× ${c.microarch}${mhz}`)}">${c.count}× ${escapeHtml(c.microarch)}</div>`;
+    })
+    .join("");
+  return `<div class="cluster-bar">${segs}</div>`;
+}
+
+export { SERIES_COLORS };

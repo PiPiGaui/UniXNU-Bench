@@ -1,0 +1,116 @@
+"""Pydantic v2 models for UniXNU-Bench REST API v1 (supports full & single-mode runs)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+OsFamily = Literal["macOS", "iPadOS", "iOS", "Other"]
+GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "Software", "None"]
+ClusterRole = Literal["Prime", "P", "E"]
+RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu"]
+
+
+class CpuCluster(BaseModel):
+    role: ClusterRole
+    count: int = Field(ge=1, le=64)
+    microarch: str = Field(min_length=1, max_length=64)
+    max_mhz: int | None = Field(default=None, ge=100, le=8000)
+
+
+class OsInfo(BaseModel):
+    family: OsFamily = "Other"
+    version: str = Field(default="", max_length=32)
+    build: str = Field(default="", max_length=32)
+    kernel_version: str = Field(default="", max_length=256)
+    page_size_bytes: Literal[4096, 16384] = 4096
+    spoofed_model: str = Field(default="", max_length=64)
+
+
+class HardwareProbe(BaseModel):
+    dt_compatible: list[str] = Field(default_factory=list, max_length=32)
+    dt_model: str = Field(default="", max_length=128)
+    cpu_compatibles: list[str] = Field(default_factory=list, max_length=64)
+    cpu_clusters: list[CpuCluster] = Field(default_factory=list, max_length=8)
+    arm_io_compatibles: list[str] = Field(default_factory=list, max_length=64)
+    midr_el1: list[str] = Field(default_factory=list, max_length=64)
+    isa_features: list[str] = Field(default_factory=list, max_length=64)
+    cpu_cores: int = Field(default=8, ge=1, le=128)
+    ram_mb: int = Field(default=8192, ge=512, le=524288)
+    gpu_name: str = Field(default="", max_length=180)
+    gpu_renderer: str = Field(default="", max_length=256)
+    gpu_backend: GpuBackend = "None"
+    user_agent: str = Field(default="", max_length=300)
+    capabilities: dict[str, object] = Field(default_factory=dict)
+    claimed_soc: str = Field(default="", max_length=64)
+    claimed_device: str = Field(default="", max_length=128)
+
+
+class SubtestMetric(BaseModel):
+    score: int = Field(ge=1, le=500000)
+    value: float = Field(ge=0)
+    unit: str = Field(min_length=1, max_length=24)
+
+
+class BenchmarkScores(BaseModel):
+    cpu_single: int | None = Field(default=None, ge=50, le=50000)
+    cpu_multi: int | None = Field(default=None, ge=50, le=200000)
+    memory: int | None = Field(default=None, ge=50, le=100000)
+    gpu: int | None = Field(default=None, ge=50, le=200000)
+    subtests: dict[str, SubtestMetric] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def require_at_least_one_score(self) -> "BenchmarkScores":
+        if all(v is None for v in (self.cpu_single, self.cpu_multi, self.memory, self.gpu)):
+            raise ValueError("At least one benchmark score must be provided")
+        return self
+
+
+class SubmissionCreate(BaseModel):
+    schema_version: Literal["1.0"] = "1.0"
+    mode: RunMode = "overall"
+    client_version: str = Field(default="web-2.0", min_length=1, max_length=32)
+    submitter: str = Field(default="anonymous", max_length=64)
+    board_repo: str = Field(default="", max_length=160)
+    board_name: str = Field(default="", max_length=64)
+    notes: str = Field(default="", max_length=280)
+    os: OsInfo
+    hardware: HardwareProbe
+    scores: BenchmarkScores
+
+
+class SocResolveRequest(BaseModel):
+    dt_compatible: list[str] = Field(default_factory=list, max_length=32)
+    dt_model: str = ""
+    cpu_compatibles: list[str] = Field(default_factory=list)
+    arm_io_compatibles: list[str] = Field(default_factory=list)
+    midr_el1: list[str] = Field(default_factory=list)
+    isa_features: list[str] = Field(default_factory=list)
+    gpu_renderer: str = ""
+    gpu_name: str = ""
+    user_agent: str = ""
+    kernel_version: str = ""
+    page_size_bytes: int = 4096
+    claimed_soc: str = ""
+    claimed_device: str = ""
+
+
+class SocResolution(BaseModel):
+    soc_id: str
+    soc_name: str
+    soc_name_zh: str
+    soc_vendor: str
+    board_codename: str
+    device_name: str
+    device_name_zh: str
+    spoofed_apple_board: str
+    is_unixnu: bool
+    confidence: Literal["high", "medium", "low"]
+    method: str
+    gpu_hint: str
+    core_layout_hint: str
+    process_node: str
+    isa_check: Literal["passed", "partial", "unverified"]
+    warnings: list[str] = Field(default_factory=list)

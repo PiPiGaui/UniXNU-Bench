@@ -1,0 +1,1264 @@
+/**
+ * UniXNU Bench — Streamlined Single-Page Studio + Full 22-Subtest Benchmark + Leaderboard
+ */
+
+import { api } from "./api.js";
+import { detectHardware } from "./detector.js";
+import { executeBenchmark } from "./benchEngine.js";
+import { escapeHtml, fmtNum, osBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology } from "./charts.js";
+
+const TEXT = {
+  zh: {
+    title: "UniXNU 硬件跑分",
+    sub: "选择模式，点击开始跑分，自动完成全维度硬件体检、真实压力测试并上榜",
+    detecting: "正在全面检测硬件、屏幕刷新率、编解码器与真实 SoC…",
+    hwDetailBtn: "完整体检",
+    editDevice: "修正机型",
+    saveDevice: "确认",
+    modeOverall: "综合跑分",
+    modeSingle: "CPU 单核",
+    modeMulti: "CPU 多核",
+    modeMemory: "内存与缓存",
+    modeGpu: "GPU 图形",
+    startBtn: "开始跑分",
+    ghLoginStart: "使用 GitHub 登录后开始跑分",
+    ghLoginBtn: "GitHub 登录",
+    ghLogoutBtn: "退出",
+    ghRequiredHint: "为防刷榜与核验测试者身份，需要通过 GitHub OAuth 登录后才能运行测试并上榜",
+    ghNotConfigured: "服务器尚未配置 GitHub OAuth 环境变量（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），配置完成后即可一键登录测试。",
+    stopBtn: "停止测试",
+    rerunBtn: "再测一次",
+    publishBtn: "以 GitHub 身份上传上榜",
+    publishing: "正在上传…",
+    published: "已发布到排行榜！",
+    hintByMode: {
+      overall: "完整 25–26 项真实测试（CPU / 加密 / 4 级缓存 / 存储 / 音频 / Metal PSO / 3D GPU / VSync 合成）· 约 38 秒",
+      cpu_single: "7 项单核深度测试（素数筛 / FP64 矩阵 / N-Body / WASM / AES+SHA / 压缩 / 光追）· 约 9 秒",
+      cpu_multi: "5 项全核压测（并发计算 / 全核光追 / 3 波持续稳态与降频检测）· 约 9 秒",
+      memory: "7 项内存与 I/O 测试（64M 读/写 / Triad / 4 级缓存延迟 / 多核带宽 / 存储读写 / 音频 DSP）· 约 9 秒",
+      gpu: "6–7 项 Metal & 合成测试（PSO 编译 / FP32 着色器 / 3D 光线步进 / 15 万三角形 / 填充率 / VSync 帧稳 / WebGPU）· 约 10 秒",
+    },
+    allOs: "全部",
+    searchPlaceholder: "搜索机型、SoC 或提交者…",
+    colRank: "排名",
+    colDevice: "GitHub / 适配板子 (UniXNU-xxxx) / 检测 SoC",
+    colScore: "得分",
+    colSingle: "单核",
+    colMulti: "多核",
+    colMemory: "内存",
+    colGpu: "GPU",
+    emptyTitle: "排行榜暂无跑分记录",
+    empty: "已清空全部示例数据 · 登录 GitHub 跑完第一轮实测即可成为首位上榜者",
+    footer: "开源 ARM64 硬件跑分榜 · 仅收录 GitHub 实名验证的真实跑分",
+    iodtBadge: "IODeviceTree 精确识别",
+    gpuBadge: "GPU 自动识别",
+    browserBadge: "浏览器识别",
+    modalHardware: "硬件与 SoC 识别详情",
+    modalSubtests: "全部子项实测数据",
+    modalRadar: "五维雷达图",
+    spoofTag: "Apple 伪装层",
+    realTag: "真实设备树",
+    subtestsSummary: "查看全部实测子项明细",
+    cacheTitle: "四级缓存阶梯延迟实测（Pointer-Chasing）",
+    stabilityLabel: "持续稳态保持率",
+  },
+  en: {
+    title: "UniXNU Hardware Benchmark",
+    sub: "Choose a mode, hit Start — full hardware telemetry, 22 real workloads, and instant leaderboard",
+    detecting: "Inspecting hardware, display Hz, video codecs, GPU limits & real SoC…",
+    hwDetailBtn: "Full Specs",
+    editDevice: "Edit Device",
+    saveDevice: "Apply",
+    modeOverall: "Overall",
+    modeSingle: "CPU Single",
+    modeMulti: "CPU Multi",
+    modeMemory: "Memory",
+    modeGpu: "GPU",
+    startBtn: "Start Benchmark",
+    ghLoginStart: "Sign in with GitHub to Benchmark",
+    ghLoginBtn: "GitHub Login",
+    ghLogoutBtn: "Sign out",
+    ghRequiredHint: "GitHub OAuth sign-in is required to run benchmarks and publish verified scores",
+    ghNotConfigured: "GitHub OAuth is not configured on this server yet (set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET).",
+    stopBtn: "Abort",
+    rerunBtn: "Run Again",
+    publishBtn: "Publish as GitHub User",
+    publishing: "Publishing…",
+    published: "Published to Leaderboard!",
+    hintByMode: {
+      overall: "Full 21–22 workloads (CPU 1T/NT + WASM + Crypto + 4-Tier Cache + 3D GPU) · ~32s",
+      cpu_single: "7 Single-Core tests (Prime / FP64 GEMM / N-Body / WASM / AES+SHA / LZ77 / Raytrace) · ~9s",
+      cpu_multi: "5 Multi-Core tests (All-Core Compute / Raytrace / 3-Wave Thermal Stability) · ~9s",
+      memory: "5 Memory & Cache tests (64M Read/Write / Triad / L1-L2-L3-DRAM Latency / Multi-BW) · ~7s",
+      gpu: "4–5 Live GPU tests (FP32 Shader / 3D SDF Raymarch / 150K Tris / Fillrate / WebGPU) · ~8s",
+    },
+    allOs: "All",
+    searchPlaceholder: "Search device, SoC, or submitter…",
+    colRank: "Rank",
+    colDevice: "GitHub / UniXNU-xxxx Board / Detected SoC",
+    colScore: "Score",
+    colSingle: "Single",
+    colMulti: "Multi",
+    colMemory: "Memory",
+    colGpu: "GPU",
+    emptyTitle: "No Benchmark Runs Yet",
+    empty: "Zero fake data · Sign in with GitHub and run the first real benchmark to claim #1",
+    footer: "Open-source ARM64 benchmark · Real GitHub-authenticated runs only",
+    iodtBadge: "IODeviceTree Exact",
+    gpuBadge: "GPU Auto-Detected",
+    browserBadge: "Browser Detected",
+    modalHardware: "Hardware & SoC Identification",
+    modalSubtests: "All Subtest Measurements",
+    modalRadar: "5-Axis Radar",
+    spoofTag: "Apple Spoof",
+    realTag: "Real Device Tree",
+    subtestsSummary: "Inspect All Measured Subtests",
+    cacheTitle: "4-Tier Cache Latency Staircase (Pointer-Chasing)",
+    stabilityLabel: "Sustained Stability",
+  },
+};
+
+const MODES = [
+  { id: "overall", key: "modeOverall", accent: "#3b82f6", grad: "linear-gradient(90deg, #2563eb, #38bdf8)" },
+  { id: "cpu_single", key: "modeSingle", accent: "#f59e0b", grad: "linear-gradient(90deg, #d97706, #fbbf24)" },
+  { id: "cpu_multi", key: "modeMulti", accent: "#10b981", grad: "linear-gradient(90deg, #059669, #34d399)" },
+  { id: "memory", key: "modeMemory", accent: "#a855f7", grad: "linear-gradient(90deg, #7c3aed, #c084fc)" },
+  { id: "gpu", key: "modeGpu", accent: "#06b6d4", grad: "linear-gradient(90deg, #0891b2, #22d3ee)" },
+];
+
+const SUBTEST_LABELS = {
+  cpu_int_sieve: "CPU 1T · Prime Sieve & Int",
+  cpu_fp64_gemm: "CPU 1T · FP64 64×64 GEMM",
+  cpu_fp32_nbody: "CPU 1T · FP32 N-Body Vector",
+  cpu_wasm_native: "CPU 1T · Native WebAssembly",
+  cpu_crypto_aes_sha: "CPU 1T · AES-256-GCM + SHA-256",
+  cpu_compress_json: "CPU 1T · LZ77 Compress + JSON",
+  cpu_raytrace_1t: "CPU 1T · Raytracing",
+  cpu_multi_int_crypto: "CPU NT · All-Core Int/WASM",
+  cpu_multi_fp64: "CPU NT · All-Core FP64 GEMM",
+  cpu_multi_raytrace: "CPU NT · All-Core Raytracing",
+  cpu_multi_compress: "CPU NT · Parallel LZ77",
+  cpu_multi_sustained: "CPU NT · Sustained Stability",
+  mem_seq_read: "Mem · 64 MiB Seq Read",
+  mem_seq_write: "Mem · 64 MiB Seq Write",
+  mem_stream_triad: "Mem · STREAM Triad",
+  mem_cache_staircase: "Cache · 32M DRAM Latency",
+  mem_multi_bw: "Mem · Multi-Thread Aggregate",
+  apple_storage_io: "Apple IO · Persistent OPFS/APFS",
+  apple_audio_dsp: "Apple Audio · 48kHz CoreAudio/DSP",
+  gpu_pso_compile: "Metal · Shader PSO Compile",
+  gpu_shader_fp32: "Metal/GPU · FP32 Fractal Shader",
+  gpu_raymarch_3d: "Metal/GPU · 3D SDF Raymarching",
+  gpu_geometry_tris: "Metal/GPU · 150K Triangle 3D Mesh",
+  gpu_texture_fill: "Metal/GPU · Texture Fillrate",
+  apple_vsync_compositor: "Apple · CoreAnimation VSync Pacing",
+  gpu_webgpu_compute: "Metal/WebGPU · WGSL Compute",
+  // Legacy demo keys
+  cpu_int_single: "CPU Integer (1T)",
+  cpu_fp_single: "CPU Float / Matrix (1T)",
+  cpu_crypto_single: "ARMv8 Crypto (1T)",
+  cpu_simd_multi: "NEON SIMD All-Core",
+  mem_read: "Memory Seq Read",
+  mem_write: "Memory Seq Write",
+  mem_latency: "Memory Random Latency",
+  gpu_compute_fp32: "GPU Compute FP32",
+  gpu_raster: "GPU Raster / Fill",
+};
+
+const state = {
+  lang: localStorage.getItem("unixnu_bench_lang") || "zh",
+  auth: { authenticated: false, oauth_configured: false, callback_url: "", user: null },
+  selectedBoardRepo: "",
+  selectedMode: "overall",
+  phase: "idle", // idle | running | result
+  lastResult: null,
+  lastDiagnostics: null,
+  lastAdaptation: null,
+  lastPublishedId: null,
+  detected: null,
+  showOverride: false,
+  showHwDrawer: false,
+  overrides: { claimed_soc: "", claimed_device: "", os_family: "" },
+  abortCtrl: null,
+
+  boardCategory: "overall",
+  boardOs: "all",
+  boardQuery: "",
+  boardData: null,
+  knownSocs: [],
+};
+
+const appEl = document.getElementById("app");
+const modalRoot = document.getElementById("detail-modal-root");
+const toastRoot = document.getElementById("toast-root");
+
+function L(key) {
+  return (TEXT[state.lang] && TEXT[state.lang][key]) || TEXT.zh[key] || key;
+}
+
+function showToast(msg) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  toastRoot.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function renderAdaptationGrid(adaptation) {
+  if (!adaptation || !adaptation.checks) return "";
+  const items = [
+    { key: "metal", zh: "Metal / GPU", en: "Metal / GPU" },
+    { key: "smp", zh: "SMP 多核", en: "SMP Multi-Core" },
+    { key: "vsync", zh: "VSync 合成", en: "VSync Compositor" },
+    { key: "crypto", zh: "硬件加密", en: "HW Crypto" },
+    { key: "codecs", zh: "视频硬解", en: "HW Video Decode" },
+    { key: "io_audio", zh: "存储 & 音频", en: "Storage & Audio" },
+  ];
+  const stateLabel = (st) => {
+    if (state.lang === "zh") {
+      if (st === "ok") return "✓ 满血正常";
+      if (st === "compat") return "◐ 兼容层";
+      if (st === "degraded") return "▲ 降级/偏低";
+      return "✕ 未适配";
+    }
+    if (st === "ok") return "✓ Full HW";
+    if (st === "compat") return "◐ Compat";
+    if (st === "degraded") return "▲ Degraded";
+    return "✕ Missing";
+  };
+
+  return `
+    <div style="width:100%">
+      <div class="field-label" style="text-align:left;margin-bottom:6px">
+        ${state.lang === "zh" ? `UniXNU 苹果生态适配体检 · 综合适配度 ${adaptation.score}%` : `UniXNU Apple Subsystem Adaptation · ${adaptation.score}%`}
+      </div>
+      <div class="adapt-grid">
+        ${items
+          .map((it) => {
+            const st = adaptation.checks[it.key] || "ok";
+            return `
+              <div class="adapt-card st-${escapeHtml(st)}">
+                <span class="adapt-name">${state.lang === "zh" ? it.zh : it.en}</span>
+                <span class="adapt-state">${stateLabel(st)}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>
+    </div>
+  `;
+}
+
+function adaptationPillHtml(adaptation, hasGpu) {
+  if (!adaptation) return "";
+  if (hasGpu === false || adaptation.checks?.metal === "missing") {
+    return `<span class="badge badge-danger">${state.lang === "zh" ? "Metal 未适配" : "No Metal"} · ${adaptation.score}%</span>`;
+  }
+  if (adaptation.score >= 92) {
+    return `<span class="badge badge-verified">${state.lang === "zh" ? "适配" : "Adapt"} ${adaptation.score}%</span>`;
+  }
+  return `<span class="badge badge-warn">${state.lang === "zh" ? "适配" : "Adapt"} ${adaptation.score}%</span>`;
+}
+
+function localizedDevice(item) {
+  if (!item) return "";
+  return state.lang === "zh" ? item.name_zh || item.name : item.name || item.name_zh;
+}
+
+function codecPill(name, status) {
+  if (status === "hw") return `<span class="badge badge-verified">${name} HW</span>`;
+  if (status === "sw") return `<span class="badge badge-warn">${name} SW</span>`;
+  return `<span class="badge badge-muted">${name} —</span>`;
+}
+
+function renderHwDrawer(det) {
+  const c = det.capabilities || {};
+  const d = c.display || {};
+  const gl = c.webgl || {};
+  const wgpu = c.webgpu || {};
+  const wasm = c.wasm || {};
+  const codecs = c.codecs || {};
+
+  return `
+    <div class="hw-drawer">
+      <div class="hw-group">
+        <div class="hw-group-title">CPU / WASM / Crypto</div>
+        <div class="hw-kv"><span>Real SoC</span><span class="mono">${escapeHtml(det.resolution.soc_id)}</span></div>
+        <div class="hw-kv"><span>Logical Threads</span><span class="num">${det.hardware.cpu_cores}</span></div>
+        <div class="hw-kv"><span>RAM / Page Size</span><span class="num">${(det.hardware.ram_mb / 1024).toFixed(0)} GiB · ${det.os.page_size_bytes === 16384 ? "16K" : "4K"}</span></div>
+        <div class="hw-kv"><span>WASM SIMD / Threads</span><span>${wasm.simd ? "SIMD ✓" : "No SIMD"} · ${wasm.threads ? "SAB ✓" : "No SAB"}</span></div>
+        <div class="hw-kv"><span>WebCrypto HW</span><span>${c.webCrypto ? "AES-GCM / SHA ✓" : "Unavailable"}</span></div>
+        <div class="hw-kv"><span>Storage Quota</span><span class="num">${c.storageQuotaGB ? `${c.storageQuotaGB} GB` : "—"}</span></div>
+      </div>
+
+      <div class="hw-group">
+        <div class="hw-group-title">GPU (WebGL2 &amp; WebGPU)</div>
+        <div class="hw-kv"><span>Backend</span><span>${escapeHtml(gl.version || "None")}${wgpu.supported ? " + WebGPU" : ""}</span></div>
+        <div class="hw-kv"><span>Max Texture / MSAA</span><span class="num">${gl.maxTextureSize || "—"}px · ${gl.maxSamples || 0}×</span></div>
+        <div class="hw-kv"><span>Float / HalfFloat RT</span><span>${gl.floatRT ? "FP32 ✓" : "—"} · ${gl.halfFloatRT ? "FP16 ✓" : "—"}</span></div>
+        <div class="hw-kv"><span>Anisotropy / Exts</span><span class="num">${gl.maxAnisotropy || 0}× · ${gl.extensionCount || 0} exts</span></div>
+        <div class="hw-kv"><span>Texture Formats</span><span class="mono">${escapeHtml((gl.formats || []).join(", ") || "—")}</span></div>
+        <div class="hw-kv"><span>WebGPU FP16 / MaxBuf</span><span>${wgpu.supported ? `${wgpu.shaderF16 ? "f16 ✓" : "f32"} · ${wgpu.maxBufferSizeMB || 0} MB` : "Unavailable"}</span></div>
+      </div>
+
+      <div class="hw-group">
+        <div class="hw-group-title">Display &amp; Video Codecs</div>
+        <div class="hw-kv"><span>Physical Resolution</span><span class="num">${d.physWidth || 0}×${d.physHeight || 0} (${d.dpr || 1}x)</span></div>
+        <div class="hw-kv"><span>Measured Refresh</span><span class="num" style="color:#38bdf8">${d.refreshHz || 60} Hz</span></div>
+        <div class="hw-kv"><span>Color Gamut / HDR</span><span>${escapeHtml(d.colorGamut || "sRGB")} · ${d.hdr ? "HDR ✓" : "SDR"}</span></div>
+        <div class="hw-kv"><span>Touch Points</span><span class="num">${d.touchPoints || 0}</span></div>
+        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:5px">
+          ${Object.entries(codecs).map(([k, v]) => codecPill(k, v)).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDetectBar() {
+  if (!state.detected) {
+    return `
+      <div class="detect-bar">
+        <div class="detect-info">
+          <span class="pulse-dot"></span>
+          <span style="color:var(--text-secondary)">${L("detecting")}</span>
+        </div>
+      </div>
+    `;
+  }
+  const { source, os, hardware, capabilities, resolution } = state.detected;
+  const disp = capabilities?.display || {};
+  const socLabel = resolution.soc_id !== "UNKNOWN"
+    ? `${resolution.soc_id}${state.lang === "zh" && resolution.soc_name_zh !== resolution.soc_id ? ` · ${resolution.soc_name_zh}` : ""}`
+    : (state.lang === "zh" ? "未识别 SoC（可修正）" : "Unknown SoC");
+
+  const srcBadge = source === "iodt_probe"
+    ? `<span class="badge badge-verified">${L("iodtBadge")}</span>`
+    : resolution.soc_id !== "UNKNOWN"
+      ? `<span class="badge badge-verified">${L("gpuBadge")}</span>`
+      : `<span class="badge badge-warn">${L("browserBadge")}</span>`;
+
+  return `
+    <div class="detect-bar">
+      <div class="detect-info">
+        <span class="pulse-dot"></span>
+        ${srcBadge}
+        <span class="badge badge-soc">${escapeHtml(socLabel)}</span>
+        ${osBadgeHtml(os)}
+        <span class="badge badge-muted num">${hardware.cpu_cores}T · ${(hardware.ram_mb / 1024).toFixed(0)}G</span>
+        <span class="badge badge-muted num">${disp.refreshHz || 60}Hz · ${escapeHtml(disp.colorGamut || "sRGB")}</span>
+        ${capabilities?.webgpu?.supported ? `<span class="badge badge-verified">WebGPU</span>` : ""}
+        ${hardware.gpu_name ? `<span class="detect-gpu" title="${escapeHtml(hardware.gpu_name)}">${escapeHtml(hardware.gpu_name)}</span>` : ""}
+      </div>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-hw">${L("hwDetailBtn")} ${state.showHwDrawer ? "▲" : "▼"}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>
+      </div>
+    </div>
+    ${state.showHwDrawer ? renderHwDrawer(state.detected) : ""}
+    ${
+      state.showOverride
+        ? `
+          <div class="override-panel">
+            <div>
+              <label class="field-label">SoC</label>
+              <input id="ov-soc" class="input" list="soc-datalist" style="width:100%" placeholder="SM8850P / SM8550 / MT6991…" value="${escapeHtml(state.overrides.claimed_soc || (resolution.soc_id !== "UNKNOWN" ? resolution.soc_id : ""))}" />
+              <datalist id="soc-datalist">
+                ${state.knownSocs.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name_zh || s.name)}</option>`).join("")}
+              </datalist>
+            </div>
+            <div>
+              <label class="field-label">${state.lang === "zh" ? "机型名称" : "Device Name"}</label>
+              <input id="ov-device" class="input" style="width:100%" placeholder="Lenovo Y700 Gen 5 / Xiaomi Pad 6S Pro…" value="${escapeHtml(state.overrides.claimed_device)}" />
+            </div>
+            <div>
+              <label class="field-label">${state.lang === "zh" ? "运行系统" : "OS"}</label>
+              <select id="ov-os" class="select" style="width:100%">
+                <option value="">${state.lang === "zh" ? "自动检测" : "Auto"} (${escapeHtml(os.family)})</option>
+                <option value="macOS" ${state.overrides.os_family === "macOS" ? "selected" : ""}>macOS</option>
+                <option value="iPadOS" ${state.overrides.os_family === "iPadOS" ? "selected" : ""}>iPadOS</option>
+                <option value="iOS" ${state.overrides.os_family === "iOS" ? "selected" : ""}>iOS</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
+          </div>
+        `
+        : ""
+    }
+  `;
+}
+
+function renderStudioBody() {
+  if (state.phase === "running") {
+    const r = 58;
+    const circ = 2 * Math.PI * r;
+    const stages = state.selectedMode === "overall" ? ["cpu_single", "cpu_multi", "memory", "gpu"] : [state.selectedMode];
+
+    return `
+      <div class="progress-stage" style="max-width:820px">
+        <div class="ring-wrap">
+          <svg class="ring-svg" width="136" height="136" viewBox="0 0 136 136">
+            <defs>
+              <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#818cf8" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="68" cy="68" r="${r}" />
+            <circle id="ring-fill" class="ring-fill" cx="68" cy="68" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * 0.96).toFixed(1)}" />
+          </svg>
+          <div class="ring-text">
+            <span id="ring-pct" class="ring-pct num">2%</span>
+            <span id="ring-counter" class="ring-label mono">1/—</span>
+          </div>
+        </div>
+
+        <div id="live-step-title" style="font-size:15px;font-weight:700">Initializing benchmark workloads…</div>
+
+        <div class="stage-pills" id="stage-pills">
+          ${stages
+            .map((st) => {
+              const modeMeta = MODES.find((m) => m.id === st);
+              return `
+                <div class="stage-pill" data-stage-pill="${st}">
+                  <span>${L(modeMeta.key)}</span>
+                  <strong class="num" data-stage-val="${st}">—</strong>
+                </div>`;
+            })
+            .join("")}
+        </div>
+
+        <div id="live-grid" class="live-grid">
+          <div id="gpu-canvas-wrap" class="gpu-preview-card hidden">
+            <div class="gpu-preview-head">
+              <span>LIVE GPU RENDER</span>
+              <span id="gpu-scene-tag" class="mono">WebGL2</span>
+            </div>
+            <canvas id="live-gpu-canvas" width="640" height="400"></canvas>
+          </div>
+          <div id="live-feed" class="live-feed">
+            <div style="color:var(--text-muted);font-size:12px;padding:12px 4px">Waiting for first subtest result…</div>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-stop-bench">${L("stopBtn")}</button>
+      </div>
+    `;
+  }
+
+  if (state.phase === "result" && state.lastResult) {
+    const sc = state.lastResult;
+    const diag = state.lastDiagnostics || {};
+    const primaryMode = MODES.find((m) => m.id === state.selectedMode) || MODES[0];
+    const primaryVal = state.selectedMode === "overall" ? sc.overall : sc[state.selectedMode];
+    const subEntries = Object.entries(sc.subtests || {});
+    const maxSub = Math.max(1, ...subEntries.map(([, v]) => v.score || 0));
+
+    const axisCards = [
+      { id: "cpu_single", label: L("modeSingle"), val: sc.cpu_single, color: "#f59e0b" },
+      { id: "cpu_multi", label: L("modeMulti"), val: sc.cpu_multi, color: "#10b981", sub: diag.thermalStabilityPct ? `${L("stabilityLabel")} ${diag.thermalStabilityPct}%` : "" },
+      { id: "memory", label: L("modeMemory"), val: sc.memory, color: "#a855f7", sub: sc.subtests?.mem_seq_read ? `Read ${sc.subtests.mem_seq_read.value} GB/s` : "" },
+      { id: "gpu", label: L("modeGpu"), val: sc.gpu, color: "#06b6d4", sub: sc.subtests?.gpu_raymarch_3d ? `3D ${sc.subtests.gpu_raymarch_3d.value} FPS` : "" },
+    ].filter((c) => c.val !== null && c.val !== undefined);
+
+    const cs = diag.cacheStaircase;
+    const adapt = state.lastAdaptation;
+
+    return `
+      <div class="result-stage" style="max-width:820px">
+        <div class="result-hero-score">
+          <span class="result-hero-label">${L(primaryMode.key)} · ${subEntries.length} ${state.lang === "zh" ? "项实测完成" : "Subtests Completed"}${adapt ? ` · ${state.lang === "zh" ? "适配度" : "Adaptation"} ${adapt.score}%` : ""}</span>
+          <span class="result-hero-num num">${fmtNum(primaryVal)}</span>
+        </div>
+
+        <div class="result-mini-grid">
+          ${axisCards
+            .map(
+              (c) => `
+                <div class="result-mini-card" style="--axis-color:${c.color}">
+                  <div class="result-mini-k">${c.label}</div>
+                  <div class="result-mini-v num">${fmtNum(c.val)}</div>
+                  ${c.sub ? `<div class="result-mini-sub mono">${escapeHtml(c.sub)}</div>` : ""}
+                </div>`
+            )
+            .join("")}
+        </div>
+
+        ${adapt ? renderAdaptationGrid(adapt) : ""}
+
+        ${
+          cs
+            ? `
+              <div style="width:100%">
+                <div class="field-label" style="text-align:left;margin-bottom:6px">${L("cacheTitle")}</div>
+                <div class="cache-stairs">
+                  <div class="cache-tier"><div class="cache-tier-lbl">L1 (32 KiB)</div><div class="cache-tier-val num">${cs.l1_32k} ns</div></div>
+                  <div class="cache-tier"><div class="cache-tier-lbl">L2 (512 KiB)</div><div class="cache-tier-val num">${cs.l2_512k} ns</div></div>
+                  <div class="cache-tier"><div class="cache-tier-lbl">L3 (4 MiB)</div><div class="cache-tier-val num">${cs.l3_4m} ns</div></div>
+                  <div class="cache-tier"><div class="cache-tier-lbl">DRAM (32 MiB)</div><div class="cache-tier-val num">${cs.dram_32m} ns</div></div>
+                </div>
+              </div>`
+            : ""
+        }
+
+        <div class="publish-bar">
+          ${
+            state.auth.user
+              ? `<span class="gh-pill" style="cursor:default">
+                   ${state.auth.user.avatar_url ? `<img class="gh-avatar" src="${escapeHtml(state.auth.user.avatar_url)}" alt="" />` : ""}
+                   <span>@${escapeHtml(state.auth.user.login)}</span>
+                 </span>`
+              : ""
+          }
+          ${(() => {
+            const repos = state.auth.user?.unixnu_repos || [];
+            if (!repos.length) return "";
+            const active = repos.find((r) => r.repo === state.selectedBoardRepo) || repos[0];
+            return `<span class="repo-pill">${escapeHtml(active.repo_name)} · ${escapeHtml(active.board)}</span>`;
+          })()}
+          <button type="button" class="btn btn-primary" id="btn-publish-run">${L("publishBtn")}</button>
+          <button type="button" class="btn" id="btn-rerun-bench">${L("rerunBtn")}</button>
+        </div>
+
+        <details style="width:100%;text-align:left;border:1px solid var(--border-hairline);border-radius:12px;padding:12px 16px;background:var(--bg-subtle)" open>
+          <summary style="cursor:pointer;font-weight:700;font-size:13px">${L("subtestsSummary")} (${subEntries.length})</summary>
+          <div style="margin-top:10px">
+            ${subEntries
+              .map(([k, v]) => {
+                const pct = Math.max(8, Math.round((v.score / maxSub) * 100));
+                return `
+                  <div class="subtest-row" style="grid-template-columns:215px 1fr 145px 68px">
+                    <span style="color:var(--text-secondary)">${escapeHtml(SUBTEST_LABELS[k] || k)}</span>
+                    <div class="score-track"><div class="score-fill" style="width:${pct}%"></div></div>
+                    <span class="subtest-raw mono num" style="text-align:right;color:var(--text-muted);white-space:nowrap">${escapeHtml(v.value)} ${escapeHtml(v.unit)}</span>
+                    <strong class="num" style="text-align:right">${fmtNum(v.score)}</strong>
+                  </div>`;
+              })
+              .join("")}
+          </div>
+        </details>
+      </div>
+    `;
+  }
+
+  const userRepos = state.auth.user?.unixnu_repos || [];
+  const activeRepo = userRepos.find((r) => r.repo === state.selectedBoardRepo) || userRepos[0] || null;
+
+  return `
+    <h1 class="studio-title">${L("title")}</h1>
+    <p class="studio-sub">${L("sub")}</p>
+
+    ${
+      state.auth.authenticated && state.auth.user
+        ? `
+          <div class="user-board-bar">
+            <span class="author-chip">
+              ${state.auth.user.avatar_url ? `<img src="${escapeHtml(state.auth.user.avatar_url)}" alt="" />` : ""}
+              <span>@${escapeHtml(state.auth.user.login)}</span>
+            </span>
+            ${
+              userRepos.length > 1
+                ? `<select id="select-board-repo" class="select" style="height:28px;font-size:12px">
+                     ${userRepos
+                       .map(
+                         (r) =>
+                           `<option value="${escapeHtml(r.repo)}" ${activeRepo && r.repo === activeRepo.repo ? "selected" : ""}>${escapeHtml(r.repo_name)} (${escapeHtml(r.board)})</option>`
+                       )
+                       .join("")}
+                   </select>`
+                : activeRepo
+                  ? `<a href="${escapeHtml(activeRepo.url)}" target="_blank" rel="noopener" class="repo-pill">${escapeHtml(activeRepo.repo_name)} · ${escapeHtml(activeRepo.board)}</a>`
+                  : `<span class="badge badge-muted">${state.lang === "zh" ? "未发现 UniXNU-xxxx 仓库（仅展示检测硬件）" : "No UniXNU-xxxx repo found"}</span>`
+            }
+          </div>`
+        : ""
+    }
+
+    <div class="mode-selector" role="radiogroup" aria-label="Benchmark Mode">
+      ${MODES.map(
+        (m) => `
+          <button type="button" class="mode-btn ${state.selectedMode === m.id ? "active" : ""}" data-select-mode="${m.id}" style="--mode-accent:${m.accent}">
+            <span class="mode-dot"></span>
+            <span>${L(m.key)}</span>
+          </button>`
+      ).join("")}
+    </div>
+
+    <div class="start-wrap">
+      ${
+        state.auth.authenticated
+          ? `
+            <button type="button" class="start-btn" id="btn-start-bench">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+                <path d="M5.5 3.8a1 1 0 0 1 1.52-.85l9.5 6.2a1 1 0 0 1 0 1.7l-9.5 6.2A1 1 0 0 1 5.5 16.2V3.8Z" />
+              </svg>
+              <span>${L("startBtn")}</span>
+            </button>
+            <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
+          `
+          : `
+            <button type="button" class="start-btn github-gate" id="btn-gh-login-start">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+              </svg>
+              <span>${L("ghLoginStart")}</span>
+            </button>
+            <span class="start-hint">${L("ghRequiredHint")}</span>
+            ${
+              !state.auth.oauth_configured
+                ? `<div class="oauth-notice">
+                     ${escapeHtml(L("ghNotConfigured"))}<br/>
+                     Callback URL: <code>${escapeHtml(state.auth.callback_url || `${window.location.origin}/auth/github/callback`)}</code>
+                   </div>`
+                : ""
+            }
+          `
+      }
+    </div>
+  `;
+}
+
+function updateLiveProgressUI(prog) {
+  const r = 58;
+  const circ = 2 * Math.PI * r;
+  const fill = document.getElementById("ring-fill");
+  const pctEl = document.getElementById("ring-pct");
+  const cntEl = document.getElementById("ring-counter");
+  const titleEl = document.getElementById("live-step-title");
+  const gpuWrap = document.getElementById("gpu-canvas-wrap");
+  const liveGrid = document.getElementById("live-grid");
+  const sceneTag = document.getElementById("gpu-scene-tag");
+  const feedEl = document.getElementById("live-feed");
+
+  if (fill) fill.style.strokeDashoffset = (circ * (1 - Math.min(100, Math.max(0, prog.pct)) / 100)).toFixed(1);
+  if (pctEl) pctEl.textContent = `${prog.pct}%`;
+  if (cntEl) cntEl.textContent = `${Math.min(prog.stepIndex, prog.stepTotal)}/${prog.stepTotal}`;
+  if (titleEl) titleEl.textContent = state.lang === "zh" ? prog.stepZh : prog.stepEn;
+
+  if (gpuWrap && liveGrid) {
+    gpuWrap.classList.toggle("hidden", !prog.isGpuLive);
+    liveGrid.classList.toggle("with-gpu", Boolean(prog.isGpuLive));
+    if (sceneTag && prog.isGpuLive) sceneTag.textContent = prog.stepKey.replace("gpu_", "").toUpperCase();
+  }
+
+  document.querySelectorAll("[data-stage-pill]").forEach((pill) => {
+    const st = pill.dataset.stagePill;
+    const val = prog.scores[st];
+    const valEl = pill.querySelector("[data-stage-val]");
+    const isCur = prog.stage === st;
+    const hasVal = val !== null && val !== undefined;
+    pill.classList.toggle("active", isCur);
+    pill.classList.toggle("done", hasVal && !isCur);
+    if (valEl) valEl.textContent = hasVal ? fmtNum(val) : isCur ? "…" : "—";
+  });
+
+  if (feedEl && prog.feed && prog.feed.length) {
+    feedEl.innerHTML = prog.feed
+      .map(
+        (item) => `
+          <div class="feed-item">
+            <span style="color:var(--text-primary);font-weight:500">${escapeHtml(state.lang === "zh" ? item.zh : item.en)}</span>
+            <span class="mono num" style="color:var(--text-muted)">${escapeHtml(item.value)} ${escapeHtml(item.unit)}</span>
+            <strong class="num" style="color:#34d399">${fmtNum(item.score)}</strong>
+          </div>`
+      )
+      .join("");
+  }
+}
+
+function renderLeaderboardRows() {
+  const data = state.boardData;
+  if (!data) return `<div class="empty-state">Loading…</div>`;
+  const items = data.items || [];
+  if (!items.length) {
+    return `
+      <div class="empty-hero">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 17l5-7 4 5 3-4 4 6" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+          </svg>
+        </div>
+        <div style="font-size:15px;font-weight:700;color:var(--text-primary)">${L("emptyTitle")}</div>
+        <div style="font-size:13px;max-width:460px">${L("empty")}</div>
+      </div>
+    `;
+  }
+
+  const tabMeta = MODES.find((m) => m.id === state.boardCategory) || MODES[0];
+  const metricKey = tabMeta.id;
+  const maxVal = Math.max(1, (data.max_scores && data.max_scores[metricKey]) || 1);
+
+  return `
+    <table class="lb-table">
+      <thead>
+        <tr>
+          <th style="width:62px">${L("colRank")}</th>
+          <th>${L("colDevice")}</th>
+          <th>${L("colScore")} · ${L(tabMeta.key)}</th>
+          <th>${L("colSingle")}</th>
+          <th>${L("colMulti")}</th>
+          <th>${L("colMemory")}</th>
+          <th>${L("colGpu")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${items
+          .map((item) => {
+            const primary = item.scores[metricKey];
+            const pct = primary ? Math.max(5, Math.min(100, Math.round((primary / maxVal) * 100))) : 0;
+            const rankCls = item.rank <= 3 ? `rank-${item.rank}` : "";
+            const hl = state.lastPublishedId === item.id ? "row-highlight" : "";
+            return `
+              <tr data-open-modal="${escapeHtml(item.id)}" class="${hl}">
+                <td><span class="rank-pill num ${rankCls}">${item.rank}</span></td>
+                <td>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:5px">
+                    ${
+                      item.author?.login
+                        ? `<a href="${escapeHtml(item.author.profile_url || `https://github.com/${item.author.login}`)}" target="_blank" rel="noopener" class="author-chip" onclick="event.stopPropagation()">
+                             ${item.author.avatar_url ? `<img src="${escapeHtml(item.author.avatar_url)}" alt="" />` : ""}
+                             <span>@${escapeHtml(item.author.login)}</span>
+                           </a>`
+                        : ""
+                    }
+                    ${
+                      item.author?.board_repo
+                        ? `<a href="${escapeHtml(item.author.board_repo_url || `https://github.com/${item.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-pill" onclick="event.stopPropagation()" title="${escapeHtml(item.author.board_repo)}">
+                             ${escapeHtml(item.author.board_repo.split("/").pop())} · ${escapeHtml(item.author.adapted_board || item.device.board)}
+                           </a>`
+                        : `<span class="device-title" style="margin:0">${escapeHtml(localizedDevice(item.device))}</span>`
+                    }
+                  </div>
+                  <div class="device-tags">
+                    <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
+                    ${osBadgeHtml(item.os)}
+                    ${pageBadgeHtml(item.os.page_size_bytes)}
+                    ${gpuBackendBadgeHtml(item.device.gpu_backend)}
+                    ${adaptationPillHtml(item.adaptation, item.scores.has_gpu)}
+                  </div>
+                </td>
+                <td class="score-bar-cell">
+                  <div class="score-bar-top">
+                    <span class="score-primary num">${fmtNum(primary)}</span>
+                    <span class="score-pct num">${pct}%</span>
+                  </div>
+                  <div class="score-track">
+                    <div class="score-fill" style="width:${pct}%;--bar-gradient:${tabMeta.grad}"></div>
+                  </div>
+                </td>
+                <td class="score-mini num">${item.scores.cpu_single ? fmtNum(item.scores.cpu_single) : `<span class="score-na">—</span>`}</td>
+                <td class="score-mini num">${item.scores.cpu_multi ? fmtNum(item.scores.cpu_multi) : `<span class="score-na">—</span>`}</td>
+                <td class="score-mini num">${item.scores.memory ? fmtNum(item.scores.memory) : `<span class="score-na">—</span>`}</td>
+                <td class="score-mini num">${item.scores.gpu ? fmtNum(item.scores.gpu) : `<span class="score-na">—</span>`}</td>
+              </tr>
+            `;
+          })
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderAuthSlot() {
+  const slot = document.getElementById("auth-slot");
+  if (!slot) return;
+  if (state.auth.authenticated && state.auth.user) {
+    const u = state.auth.user;
+    slot.innerHTML = `
+      <a href="${escapeHtml(u.profile_url)}" target="_blank" rel="noopener" class="gh-pill">
+        ${u.avatar_url ? `<img class="gh-avatar" src="${escapeHtml(u.avatar_url)}" alt="" />` : ""}
+        <span>@${escapeHtml(u.login)}</span>
+      </a>
+      <button type="button" class="icon-pill" id="btn-gh-logout">${L("ghLogoutBtn")}</button>
+    `;
+    slot.querySelector("#btn-gh-logout")?.addEventListener("click", async () => {
+      await api.logout().catch(() => {});
+      state.auth = { ...state.auth, authenticated: false, user: null };
+      state.phase = "idle";
+      state.lastResult = null;
+      render();
+    });
+  } else {
+    slot.innerHTML = `
+      <button type="button" class="gh-pill" id="btn-gh-login-top">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+        </svg>
+        <span>${L("ghLoginBtn")}</span>
+      </button>
+    `;
+    slot.querySelector("#btn-gh-login-top")?.addEventListener("click", triggerGithubLogin);
+  }
+}
+
+function triggerGithubLogin() {
+  if (!state.auth.oauth_configured) {
+    showToast(L("ghNotConfigured"));
+    return;
+  }
+  window.location.href = "auth/github/login";
+}
+
+function render() {
+  const footerEl = document.getElementById("footer-copy");
+  if (footerEl) footerEl.textContent = L("footer");
+  const langBtn = document.getElementById("lang-toggle");
+  if (langBtn) langBtn.textContent = state.lang === "zh" ? "EN" : "中文";
+  renderAuthSlot();
+
+  appEl.innerHTML = `
+    <section class="card studio-card">
+      ${renderDetectBar()}
+      <div class="studio-center">
+        ${renderStudioBody()}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="board-head">
+        <div class="board-tabs" id="board-tabs">
+          ${MODES.map(
+            (m) => `
+              <button type="button" class="board-tab ${state.boardCategory === m.id ? "active" : ""}" data-board-cat="${m.id}" style="--tab-accent:${m.accent}">
+                <span class="mode-dot" style="--mode-accent:${m.accent}"></span>
+                <span>${L(m.key)}</span>
+              </button>`
+          ).join("")}
+        </div>
+
+        <div class="board-tools">
+          <div class="os-pills">
+            ${["all", "macOS", "iPadOS", "iOS"]
+              .map(
+                (os) => `
+                  <button type="button" class="os-pill ${state.boardOs === os ? "active" : ""}" data-board-os="${os}">
+                    ${os === "all" ? L("allOs") : os}
+                  </button>`
+              )
+              .join("")}
+          </div>
+          <input type="search" id="board-search" class="input" style="width:210px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
+        </div>
+      </div>
+
+      <div class="table-wrap" id="board-table-wrap">
+        ${renderLeaderboardRows()}
+      </div>
+    </section>
+  `;
+
+  bindEvents();
+}
+
+function bindEvents() {
+  appEl.querySelector("#btn-toggle-hw")?.addEventListener("click", () => {
+    state.showHwDrawer = !state.showHwDrawer;
+    if (state.showHwDrawer) state.showOverride = false;
+    render();
+  });
+
+  appEl.querySelector("#btn-toggle-override")?.addEventListener("click", () => {
+    state.showOverride = !state.showOverride;
+    if (state.showOverride) state.showHwDrawer = false;
+    render();
+  });
+
+  appEl.querySelector("#btn-apply-override")?.addEventListener("click", async () => {
+    state.overrides = {
+      claimed_soc: appEl.querySelector("#ov-soc")?.value.trim() || "",
+      claimed_device: appEl.querySelector("#ov-device")?.value.trim() || "",
+      os_family: appEl.querySelector("#ov-os")?.value || "",
+    };
+    state.showOverride = false;
+    state.detected = await detectHardware(state.overrides);
+    render();
+  });
+
+  appEl.querySelector("#select-board-repo")?.addEventListener("change", (e) => {
+    state.selectedBoardRepo = e.target.value;
+    render();
+  });
+
+  appEl.querySelectorAll("[data-select-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedMode = btn.dataset.selectMode;
+      render();
+    });
+  });
+
+  appEl.querySelector("#btn-start-bench")?.addEventListener("click", startBenchmark);
+  appEl.querySelector("#btn-gh-login-start")?.addEventListener("click", triggerGithubLogin);
+  appEl.querySelector("#btn-rerun-bench")?.addEventListener("click", () => {
+    state.phase = "idle";
+    state.lastResult = null;
+    state.lastDiagnostics = null;
+    render();
+  });
+
+  appEl.querySelector("#btn-stop-bench")?.addEventListener("click", () => {
+    state.abortCtrl?.abort();
+    state.phase = "idle";
+    render();
+  });
+
+  appEl.querySelector("#btn-publish-run")?.addEventListener("click", publishResult);
+
+  appEl.querySelectorAll("[data-board-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.boardCategory = btn.dataset.boardCat;
+      refreshLeaderboard();
+    });
+  });
+
+  appEl.querySelectorAll("[data-board-os]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.boardOs = btn.dataset.boardOs;
+      refreshLeaderboard();
+    });
+  });
+
+  let timer = null;
+  appEl.querySelector("#board-search")?.addEventListener("input", (e) => {
+    state.boardQuery = e.target.value;
+    clearTimeout(timer);
+    timer = setTimeout(refreshLeaderboard, 180);
+  });
+
+  appEl.querySelectorAll("[data-open-modal]").forEach((row) => {
+    row.addEventListener("click", () => openRunModal(row.dataset.openModal));
+  });
+}
+
+async function startBenchmark() {
+  if (!state.auth.authenticated) {
+    triggerGithubLogin();
+    return;
+  }
+  // Server-side authorization gate before running benchmark
+  try {
+    await api.startBench(state.selectedMode);
+  } catch (err) {
+    if (err.status === 401) {
+      state.auth = { ...state.auth, authenticated: false, user: null };
+      render();
+      showToast(L("ghRequiredHint"));
+      return;
+    }
+    showToast(err.message);
+    return;
+  }
+
+  if (!state.detected) {
+    state.detected = await detectHardware(state.overrides);
+  }
+  state.abortCtrl = new AbortController();
+  state.showHwDrawer = false;
+  state.showOverride = false;
+  state.phase = "running";
+  render();
+
+  try {
+    const { scores, diagnostics, adaptation } = await executeBenchmark(state.selectedMode, {
+      cores: state.detected.hardware.cpu_cores,
+      capabilities: state.detected.capabilities,
+      gpuName: state.detected.hardware.gpu_name,
+      gpuBackend: state.detected.hardware.gpu_backend,
+      getGpuCanvas: () => document.getElementById("live-gpu-canvas"),
+      onProgress: (prog) => updateLiveProgressUI(prog),
+      signal: state.abortCtrl.signal,
+    });
+    state.lastResult = scores;
+    state.lastDiagnostics = diagnostics;
+    state.lastAdaptation = adaptation;
+    state.phase = "result";
+    render();
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      showToast(`Benchmark error: ${err.message}`);
+    }
+    state.phase = "idle";
+    render();
+  }
+}
+
+async function publishResult() {
+  if (!state.lastResult || !state.detected) return;
+  if (!state.auth.authenticated) {
+    triggerGithubLogin();
+    return;
+  }
+  const btn = appEl.querySelector("#btn-publish-run");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = L("publishing");
+  }
+
+  try {
+    const { os, hardware } = state.detected;
+    const sc = state.lastResult;
+    const hwWithDiag = {
+      ...hardware,
+      capabilities: {
+        ...(hardware.capabilities || {}),
+        diagnostics: state.lastDiagnostics || {},
+      },
+    };
+    const repos = state.auth.user?.unixnu_repos || [];
+    const chosenRepo = repos.find((r) => r.repo === state.selectedBoardRepo) || repos[0] || null;
+    const payload = {
+      schema_version: "1.0",
+      mode: state.selectedMode,
+      client_version: "web-2.0",
+      submitter: state.auth.user?.login || "github-user",
+      board_repo: chosenRepo?.repo || "",
+      board_name: chosenRepo?.board || "",
+      notes: `${L(MODES.find((m) => m.id === state.selectedMode)?.key || "modeOverall")} · ${Object.keys(sc.subtests || {}).length} subtests`,
+      os,
+      hardware: hwWithDiag,
+      scores: {
+        cpu_single: sc.cpu_single,
+        cpu_multi: sc.cpu_multi,
+        memory: sc.memory,
+        gpu: sc.gpu,
+        subtests: sc.subtests || {},
+      },
+    };
+    const created = await api.submitRun(payload);
+    state.lastPublishedId = created.id;
+    state.boardCategory = state.selectedMode;
+    if (state.boardOs !== "all" && state.boardOs !== created.os.family) {
+      state.boardOs = "all";
+    }
+    showToast(L("published"));
+    await refreshLeaderboard();
+    openRunModal(created.id);
+  } catch (err) {
+    showToast(err.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = L("publishBtn");
+    }
+  }
+}
+
+async function refreshLeaderboard() {
+  state.boardData = await api.getLeaderboard({
+    category: state.boardCategory,
+    os_family: state.boardOs,
+    q: state.boardQuery,
+    limit: 60,
+  });
+  const wrap = appEl.querySelector("#board-table-wrap");
+  if (wrap) {
+    wrap.innerHTML = renderLeaderboardRows();
+    wrap.querySelectorAll("[data-open-modal]").forEach((row) => {
+      row.addEventListener("click", () => openRunModal(row.dataset.openModal));
+    });
+    appEl.querySelectorAll("[data-board-cat]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.boardCat === state.boardCategory);
+    });
+    appEl.querySelectorAll("[data-board-os]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.boardOs === state.boardOs);
+    });
+  } else {
+    render();
+  }
+}
+
+async function openRunModal(runId) {
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop">
+      <div class="modal-panel"><div class="empty-state">Loading…</div></div>
+    </div>
+  `;
+  try {
+    const [run, stats] = await Promise.all([api.getRun(runId), api.getStats()]);
+    const peaks = {
+      overall: stats.champions?.overall?.scores?.overall || run.scores.overall || 1,
+      cpu_single: stats.champions?.cpu_single?.scores?.cpu_single || run.scores.cpu_single || 1,
+      cpu_multi: stats.champions?.cpu_multi?.scores?.cpu_multi || run.scores.cpu_multi || 1,
+      memory: stats.champions?.memory?.scores?.memory || run.scores.memory || 1,
+      gpu: stats.champions?.gpu?.scores?.gpu || run.scores.gpu || 1,
+    };
+    const radarVals = [
+      (run.scores.overall || 0) / peaks.overall,
+      (run.scores.cpu_single || 0) / peaks.cpu_single,
+      (run.scores.cpu_multi || 0) / peaks.cpu_multi,
+      (run.scores.memory || 0) / peaks.memory,
+      (run.scores.gpu || 0) / peaks.gpu,
+    ];
+    const subtests = Object.entries(run.subtests || {});
+    const maxSub = Math.max(1, ...subtests.map(([, v]) => v.score || 0));
+    const compatList = run.hardware?.dt_compatible || [];
+    const spoofed = run.resolution?.spoofed_apple_board || "";
+    const caps = run.hardware?.capabilities || {};
+    const cs = caps.diagnostics?.cacheStaircase;
+
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-panel" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:6px">
+                ${
+                  run.author?.login
+                    ? `<a href="${escapeHtml(run.author.profile_url || `https://github.com/${run.author.login}`)}" target="_blank" rel="noopener" class="author-chip">
+                         ${run.author.avatar_url ? `<img src="${escapeHtml(run.author.avatar_url)}" alt="" />` : ""}
+                         <span>@${escapeHtml(run.author.login)}</span>
+                       </a>`
+                    : ""
+                }
+                ${
+                  run.author?.board_repo
+                    ? `<a href="${escapeHtml(run.author.board_repo_url || `https://github.com/${run.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-pill">
+                         ${escapeHtml(run.author.board_repo)} (${escapeHtml(run.author.adapted_board || run.device.board)})
+                       </a>`
+                    : ""
+                }
+              </div>
+              <h2 style="margin:0;font-size:19px;font-weight:800">${escapeHtml(localizedDevice(run.device))}</h2>
+              <div class="device-tags" style="margin-top:8px">
+                <span class="badge badge-soc">SoC: ${escapeHtml(run.soc.id)}</span>
+                ${osBadgeHtml(run.os)}
+                ${pageBadgeHtml(run.os.page_size_bytes)}
+                ${gpuBackendBadgeHtml(run.device.gpu_backend)}
+                <span class="badge badge-verified">${escapeHtml(run.soc.method)}</span>
+              </div>
+            </div>
+            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+          </div>
+
+          <div class="result-mini-grid" style="margin-bottom:16px">
+            <div class="result-mini-card" style="--axis-color:#3b82f6"><div class="result-mini-k">${L("modeOverall")}</div><div class="result-mini-v num">${fmtNum(run.scores.overall)}</div></div>
+            <div class="result-mini-card" style="--axis-color:#f59e0b"><div class="result-mini-k">${L("modeSingle")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_single)}</div></div>
+            <div class="result-mini-card" style="--axis-color:#10b981"><div class="result-mini-k">${L("modeMulti")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_multi)}</div></div>
+            <div class="result-mini-card" style="--axis-color:#a855f7"><div class="result-mini-k">${L("modeMemory")}</div><div class="result-mini-v num">${fmtNum(run.scores.memory)}</div></div>
+            <div class="result-mini-card" style="--axis-color:#06b6d4"><div class="result-mini-k">${L("modeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu)}</div></div>
+          </div>
+
+          <div style="margin-bottom:16px">${renderAdaptationGrid(run.adaptation)}</div>
+
+          <div class="grid-2" style="margin-bottom:16px">
+            <div>
+              <div class="field-label">${L("modalRadar")}</div>
+              ${renderRadarSvg(
+                [{ label: run.soc.id, values: radarVals }],
+                [L("modeOverall"), L("colSingle"), L("colMulti"), L("colMemory"), L("colGpu")]
+              )}
+            </div>
+            <div>
+              <div class="field-label">${L("modalSubtests")} (${subtests.length})</div>
+              <div style="max-height:260px;overflow-y:auto;padding-right:4px">
+                ${
+                  subtests.length
+                    ? subtests
+                        .map(([k, v]) => {
+                          const pct = Math.max(8, Math.round((v.score / maxSub) * 100));
+                          return `
+                            <div class="subtest-row">
+                              <span style="color:var(--text-secondary)">${escapeHtml(SUBTEST_LABELS[k] || k)}</span>
+                              <div class="score-track"><div class="score-fill" style="width:${pct}%"></div></div>
+                              <span class="subtest-raw mono num" style="text-align:right;color:var(--text-muted)">${escapeHtml(v.value)} ${escapeHtml(v.unit)}</span>
+                              <strong class="num" style="text-align:right">${fmtNum(v.score)}</strong>
+                            </div>`;
+                        })
+                        .join("")
+                    : `<div style="color:var(--text-muted);font-size:12.5px;padding:12px 0">—</div>`
+                }
+              </div>
+            </div>
+          </div>
+
+          ${
+            cs
+              ? `
+                <div style="margin-bottom:14px">
+                  <div class="field-label">${L("cacheTitle")}</div>
+                  <div class="cache-stairs">
+                    <div class="cache-tier"><div class="cache-tier-lbl">L1 (32K)</div><div class="cache-tier-val num">${cs.l1_32k} ns</div></div>
+                    <div class="cache-tier"><div class="cache-tier-lbl">L2 (512K)</div><div class="cache-tier-val num">${cs.l2_512k} ns</div></div>
+                    <div class="cache-tier"><div class="cache-tier-lbl">L3 (4M)</div><div class="cache-tier-val num">${cs.l3_4m} ns</div></div>
+                    <div class="cache-tier"><div class="cache-tier-lbl">DRAM (32M)</div><div class="cache-tier-val num">${cs.dram_32m} ns</div></div>
+                  </div>
+                </div>`
+              : ""
+          }
+
+          <div style="border-top:1px solid var(--border-hairline);padding-top:14px">
+            <div class="field-label">${L("modalHardware")}</div>
+            ${renderClusterTopology(run.hardware?.cpu_clusters, run.device.cpu_cores)}
+            ${
+              compatList.length
+                ? `
+                  <div class="dt-chip-list">
+                    ${compatList
+                      .map((entry, idx) => {
+                        const isSpoof = idx === 0 && entry === spoofed;
+                        return `<span class="dt-chip ${isSpoof ? "spoofed" : "real"}">[${idx}] ${escapeHtml(entry)} · ${isSpoof ? L("spoofTag") : L("realTag")}</span>`;
+                      })
+                      .join("")}
+                  </div>`
+                : `<div style="font-size:12.5px;color:var(--text-secondary)">GPU Renderer: <span class="mono">${escapeHtml(run.device.gpu_name || "—")}</span></div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    const close = () => { modalRoot.innerHTML = ""; };
+    modalRoot.querySelector("#modal-close-btn")?.addEventListener("click", close);
+    modalRoot.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+      if (e.target.id === "modal-backdrop") close();
+    });
+  } catch (err) {
+    modalRoot.innerHTML = "";
+    showToast(err.message);
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && modalRoot.innerHTML) modalRoot.innerHTML = "";
+});
+
+function initChrome() {
+  const savedTheme = localStorage.getItem("unixnu_bench_theme") || "dark";
+  document.documentElement.dataset.theme = savedTheme;
+  document.getElementById("theme-toggle")?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("unixnu_bench_theme", next);
+  });
+
+  document.getElementById("lang-toggle")?.addEventListener("click", () => {
+    state.lang = state.lang === "zh" ? "en" : "zh";
+    localStorage.setItem("unixnu_bench_lang", state.lang);
+    document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+    render();
+  });
+}
+
+async function boot() {
+  initChrome();
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get("auth_error")) {
+    showToast(`GitHub OAuth: ${qs.get("auth_error")}`);
+    window.history.replaceState({}, "", window.location.pathname);
+  }
+  render();
+  const [me, detected, boardData, catalog] = await Promise.all([
+    api.getMe().catch(() => ({ authenticated: false, oauth_configured: false, callback_url: "", user: null })),
+    detectHardware(),
+    api.getLeaderboard({ category: state.boardCategory, os_family: state.boardOs, limit: 60 }),
+    api.getCatalogSocs().catch(() => ({ items: [] })),
+  ]);
+  state.auth = me;
+  if (me?.user?.unixnu_repos?.length && !state.selectedBoardRepo) {
+    state.selectedBoardRepo = me.user.unixnu_repos[0].repo;
+  }
+  state.detected = detected;
+  state.boardData = boardData;
+  state.knownSocs = catalog.items || [];
+  render();
+}
+
+boot();
