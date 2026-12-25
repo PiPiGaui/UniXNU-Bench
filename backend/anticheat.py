@@ -3,10 +3,57 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from statistics import median
 from typing import Any
+
+X86_ARCH_TOKENS = {"x86", "x86_64", "amd64", "i386", "i686", "x64", "ia32"}
+X86_KERNEL_RE = re.compile(r"\b(?:x86_64|amd64|i386|i686|release_x86_64|development_x86_64)\b", re.I)
+X86_UA_RE = re.compile(r"\b(?:windows nt|win64|wow64|x86_64|amd64|i686|i386|x86)\b", re.I)
+ARM_UA_RE = re.compile(r"\b(?:arm64|aarch64|armv8|armv9)\b", re.I)
+X86_GPU_RE = re.compile(
+    r"(?:direct3d|d3d11|d3d12|nvidia\s+(?:geforce|rtx|gtx|quadro|tesla)|"
+    r"intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|"
+    r"amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)",
+    re.I,
+)
+
+
+def detect_x86_reason(
+    *,
+    arch: str = "",
+    user_agent: str = "",
+    gpu_name: str = "",
+    gpu_renderer: str = "",
+    kernel_version: str = "",
+    os_family: str = "",
+) -> str | None:
+    """Return a rejection reason if the device is x86/x86_64; return None for ARM64 (including Safari's 'Intel Mac OS X' UA)."""
+    a = (arch or "").strip().lower()
+    if a in X86_ARCH_TOKENS:
+        return f"检测到 x86 架构（{arch}），UniXNU-Bench 仅允许 ARM64 设备（UniXNU / Android ARM64 / Apple Silicon）运行跑分。"
+
+    kv = (kernel_version or "").strip()
+    if kv and X86_KERNEL_RE.search(kv):
+        return "检测到 x86_64 内核，禁止 x86 设备运行跑分。"
+
+    gpu_blob = f"{gpu_name} {gpu_renderer}".strip()
+    if gpu_blob and X86_GPU_RE.search(gpu_blob):
+        return f"检测到桌面 x86 显卡环境（{gpu_blob[:64]}），禁止 x86 设备运行跑分。"
+
+    ua = (user_agent or "").strip()
+    if ua:
+        # Safari on ARM64 macOS always freezes 'Intel Mac OS X' in UA -> only block non-Apple/explicit x86 UAs
+        is_arm_explicit = a in {"arm", "arm64", "aarch64", "arm64-v8a"} or bool(ARM_UA_RE.search(ua))
+        if not is_arm_explicit and X86_UA_RE.search(ua):
+            return "检测到 x86/Windows/Linux-x64 浏览器环境，禁止 x86 设备运行跑分（仅支持 ARM64）。"
+        # Android x86 emulator check
+        if os_family == "Android" and re.search(r"\b(?:x86_64|x86|i686)\b", ua, re.I) and not is_arm_explicit:
+            return "检测到 Android x86 环境，仅支持 ARM64 安卓设备。"
+
+    return None
 
 # Minimum real wall-clock seconds required per mode (generous margin for fast chips, blocks scripted instant submits)
 MIN_RUN_DURATION_SEC: dict[str, float] = {

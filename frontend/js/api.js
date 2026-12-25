@@ -43,10 +43,10 @@ export const api = {
     return request(`api/v1/probe/session/${encodeURIComponent(token)}`);
   },
 
-  startBench(mode) {
+  startBench(mode, hwMeta = {}) {
     return request("api/v1/bench/start", {
       method: "POST",
-      body: JSON.stringify({ mode }),
+      body: JSON.stringify({ mode, ...hwMeta }),
     });
   },
 

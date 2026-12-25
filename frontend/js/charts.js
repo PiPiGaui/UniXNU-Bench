@@ -16,7 +16,7 @@ export function fmtNum(val) {
 
 export function osBadgeHtml(os) {
   const fam = (os && os.family) || "Other";
-  const cls = fam === "macOS" ? "badge-macos" : fam === "iPadOS" ? "badge-ipados" : fam === "iOS" ? "badge-ios" : "badge-muted";
+  const cls = fam === "macOS" ? "badge-macos" : fam === "iPadOS" ? "badge-ipados" : fam === "iOS" ? "badge-ios" : fam === "Android" ? "badge-android" : "badge-muted";
   const ver = os && os.version ? ` ${os.version}` : "";
   return `<span class="badge ${cls}">${escapeHtml(fam + ver)}</span>`;
 }

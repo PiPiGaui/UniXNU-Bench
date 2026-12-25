@@ -103,7 +103,22 @@ def _parse_sw_vers(text: str, plist_text: str) -> tuple[str, str, str]:
     return name, ver, build
 
 
-def _infer_os_family(product_name: str, spoofed_model: str, uname_text: str) -> OsFamily:
+def _parse_android_props(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        key = k.strip().lower()
+        val = v.strip()
+        if key and val:
+            out[key] = val
+    return out
+
+
+def _infer_os_family(product_name: str, spoofed_model: str, uname_text: str, android_props: dict[str, str]) -> OsFamily:
+    if android_props.get("ro.build.version.release") or "android" in uname_text.lower():
+        return "Android"
     pn = product_name.lower()
     sm = spoofed_model.lower()
     un = uname_text.lower()
@@ -132,7 +147,13 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
 
     sysctl_map = _parse_sysctl_block(sec.get("SYSCTL", ""))
     sysctl_arm = _parse_sysctl_block(sec.get("SYSCTL_ARM", ""))
+    android_props = _parse_android_props(sec.get("ANDROID_PROPS", ""))
     uname_text = sec.get("UNAME", "")
+    arch_raw = (
+        sec.get("ARCH", "").strip().splitlines()[0]
+        if sec.get("ARCH", "").strip()
+        else (android_props.get("ro.product.cpu.abi") or sysctl_map.get("hw.machine") or "")
+    ).strip()
     prod_name, prod_ver, prod_build = _parse_sw_vers(
         sec.get("SW_VERS", ""),
         sec.get("SYSTEM_VERSION_PLIST", ""),
@@ -157,11 +178,24 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
                 if decoded:
                     dt_model = decoded[0]
 
-    # Linux / Android Termux fallback (/proc/device-tree/compatible)
+    # Linux / Android Termux fallback (/proc/device-tree/compatible + Android getprop)
     if not dt_compatible and sec.get("DT_COMPATIBLE"):
         dt_compatible = [line.strip() for line in sec["DT_COMPATIBLE"].splitlines() if line.strip()][:32]
     if not dt_model and sec.get("DT_MODEL"):
         dt_model = sec["DT_MODEL"].strip().splitlines()[0][:128]
+    if android_props:
+        # Add synthetic compatible entries from real Android ro.soc.model / ro.board.platform / ro.product.board
+        a_soc = android_props.get("ro.soc.model") or android_props.get("ro.hardware.chipname") or android_props.get("ro.board.platform") or ""
+        a_board = android_props.get("ro.product.board") or android_props.get("ro.product.device") or ""
+        a_mfg = (android_props.get("ro.product.manufacturer") or "android").lower().replace(" ", "")
+        if not dt_model and android_props.get("ro.product.model"):
+            dt_model = f"{android_props.get('ro.product.manufacturer', '')} {android_props.get('ro.product.model', '')}".strip()[:128]
+        if a_board and not any(a_board.lower() in c.lower() for c in dt_compatible):
+            dt_compatible.append(f"{a_mfg},{a_board.lower()}")
+        if a_soc and not any(a_soc.lower() in c.lower() for c in dt_compatible):
+            low_soc = a_soc.lower()
+            prefix = "qcom" if low_soc.startswith(("sm", "sdm", "msm", "qcs")) else "mediatek" if low_soc.startswith("mt") else "samsung" if low_soc.startswith("exynos") else "soc"
+            dt_compatible.append(f"{prefix},{low_soc}")
 
     # 2. Extract CPU cores, RAM, page size, kernel version, spoofed model
     def _int_val(val: str | int | None, default: int) -> int:
@@ -207,9 +241,21 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         or (dt_compatible[0] if dt_compatible else "")
     )[:64]
 
-    os_family: OsFamily = probe_json.get("os_family") or _infer_os_family(prod_name, spoofed_model, uname_text)
-    os_version = str(probe_json.get("os_version") or prod_ver or sysctl_map.get("kern.osrelease") or "")[:32]
-    os_build = str(probe_json.get("os_build") or prod_build or sysctl_map.get("kern.osversion") or "")[:32]
+    os_family: OsFamily = probe_json.get("os_family") or _infer_os_family(prod_name, spoofed_model, uname_text, android_props)
+    os_version = str(
+        probe_json.get("os_version")
+        or android_props.get("ro.build.version.release")
+        or prod_ver
+        or sysctl_map.get("kern.osrelease")
+        or ""
+    )[:32]
+    os_build = str(
+        probe_json.get("os_build")
+        or android_props.get("ro.build.display.id")
+        or prod_build
+        or sysctl_map.get("kern.osversion")
+        or ""
+    )[:32]
 
     # 3. Extract ARM64 ISA features
     isa_set: set[str] = {str(x).lower() for x in (probe_json.get("isa_features") or []) if x}
@@ -244,6 +290,8 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
 
     # Also inspect CPU brand string for x86 / non-DT machines
     cpu_brand = sysctl_map.get("machdep.cpu.brand_string", "")
+    ua_model_hint = android_props.get("ro.product.model", "")
+    claimed_android_soc = android_props.get("ro.soc.model") or android_props.get("ro.hardware.chipname") or ""
 
     resolution = resolve_soc(
         SocResolveRequest(
@@ -254,9 +302,11 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
             isa_features=isa_features,
             gpu_renderer=" ".join([gpu_name, *metal_plugins, *io_providers, cpu_brand]).strip(),
             gpu_name=gpu_name,
+            ua_model=ua_model_hint,
             os_family=os_family,
             kernel_version=kernel_version,
             page_size_bytes=page_size_bytes,
+            claimed_soc=claimed_android_soc if not dt_compatible else "",
         )
     )
 
@@ -274,6 +324,7 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         "spoofed_model": spoofed_model,
     }
     hardware_info = {
+        "arch": arch_raw,
         "dt_compatible": dt_compatible,
         "dt_model": dt_model,
         "cpu_compatibles": cpu_compatibles,
@@ -289,6 +340,7 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     }
 
     return {
+        "arch": arch_raw,
         "os": os_info,
         "hardware": hardware_info,
         "resolution": resolution.model_dump(),

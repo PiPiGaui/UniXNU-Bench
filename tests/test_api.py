@@ -324,6 +324,81 @@ def test_new_github_account_gate(client: TestClient, monkeypatch: pytest.MonkeyP
     assert r.status_code == 403
 
 
+def test_x86_blocked_and_android_arm64_supported(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login_user(client, monkeypatch)
+
+    # 1. Windows/x86/Desktop GPU blocked on bench/start (403)
+    assert (
+        client.post(
+            "/api/v1/bench/start",
+            json={"mode": "overall", "arch": "x86_64"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/bench/start",
+            json={"mode": "overall"},
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/v1/bench/start",
+            json={"mode": "overall", "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)"},
+        ).status_code
+        == 403
+    )
+
+    # 2. macOS ARM64 Safari frozen "Intel Mac OS X" UA MUST be allowed (200)
+    r_safari = client.post(
+        "/api/v1/bench/start",
+        json={"mode": "overall", "arch": "arm64", "gpu_renderer": "Apple GPU", "os_family": "macOS"},
+        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"},
+    )
+    assert r_safari.status_code == 200
+
+    # 3. x86_64 terminal probe rejected (403)
+    ps_x86 = client.post("/api/v1/probe/session").json()
+    rep_x86 = client.post(
+        f"/api/v1/probe/session/{ps_x86['token']}/report",
+        content=b"===ARCH===\nx86_64\n===UNAME===\nLinux host 6.8.0 x86_64 GNU/Linux\n",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_x86.status_code == 403
+
+    # 4. Android ARM64 Termux/ADB probe supported and resolves SM8850P / baldur cleanly
+    ps_and = client.post("/api/v1/probe/session").json()
+    android_probe = """===ARCH===
+aarch64
+===UNAME===
+Linux localhost 6.6.30-android15-8-g1234 aarch64 Android
+===ANDROID_PROPS===
+ro.soc.model=SM8850P
+ro.product.board=baldur
+ro.product.model=TB323FU
+ro.product.manufacturer=Lenovo
+ro.build.version.release=16
+ro.build.display.id=ZUXOS_16.0.1
+ro.product.cpu.abi=arm64-v8a
+===LINUX_CORES===
+8
+===LINUX_MEM_KB===
+16777216
+"""
+    rep_and = client.post(
+        f"/api/v1/probe/session/{ps_and['token']}/report",
+        content=android_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_and.status_code == 200
+    body = rep_and.json()
+    assert body["soc_id"] == "SM8850P"
+    assert body["board"] == "baldur"
+    assert body["os"] == "Android 16"
+
+
 def test_soc_resolver_and_missing_metal_penalty() -> None:
     assert resolve_soc(SocResolveRequest(gpu_renderer="ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)")).soc_id == "SM8850"
     assert resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840")).soc_id == "SM8850"

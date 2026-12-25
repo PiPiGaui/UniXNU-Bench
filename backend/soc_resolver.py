@@ -432,13 +432,17 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
             isa_check = "passed" if (len(matched) / len(expected)) >= 0.8 else "partial"
 
     is_mobile_non_apple_gpu = bool(gpu_soc_id and gpu_vendor not in {None, "Apple"})
-    is_unixnu = bool(
-        non_apple_compat
-        or is_mobile_non_apple_gpu
-        or bool(repo_board_entry and safari_masked)
-        or "BCM2837" in req.kernel_version.upper()
-        or "UNIXNU" in req.kernel_version.upper()
-        or (req.page_size_bytes == 4096 and bool(compat_list))
+    is_unixnu = (
+        False
+        if req.os_family == "Android"
+        else bool(
+            non_apple_compat
+            or is_mobile_non_apple_gpu
+            or bool(repo_board_entry and safari_masked)
+            or "BCM2837" in req.kernel_version.upper()
+            or "UNIXNU" in req.kernel_version.upper()
+            or (req.page_size_bytes == 4096 and bool(compat_list))
+        )
     )
     if not is_unixnu and compat_list:
         warnings.append("Environment looks like stock Apple Silicon rather than UniXNU.")

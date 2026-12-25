@@ -662,13 +662,15 @@ class Database:
             if not ps or ps["status"] != "verified":
                 raise ValueError("Terminal hardware probe session is invalid, expired, already used, or belongs to a different browser.")
 
-            # Anti-smurfing OS-class cross-check: e.g. Windows/Linux browser cannot submit a macOS/iPadOS/iOS probe token
+            # Anti-smurfing OS-class cross-check: e.g. Windows/Linux browser cannot submit a macOS/iPadOS/iOS/Android probe token
             browser_ua_low = (payload.hardware.user_agent or "").lower()
             probe_os_fam = str((ps["os"] or {}).get("family") or "Other")
-            if probe_os_fam in ("macOS", "iPadOS", "iOS") and any(k in browser_ua_low for k in ("windows nt", "win64", "x11; linux", "cros ")):
-                raise ValueError("Browser OS (Windows/Linux) does not match Apple/UniXNU terminal probe — cross-device submission blocked.")
-            if probe_os_fam == "Other" and any(k in browser_ua_low for k in ("macintosh", "iphone", "ipad")):
-                raise ValueError("Browser OS (Apple) does not match non-Apple terminal probe — cross-device submission blocked.")
+            if probe_os_fam in ("macOS", "iPadOS", "iOS") and any(k in browser_ua_low for k in ("windows nt", "win64", "x11; linux", "cros ", "android")):
+                raise ValueError("Browser OS does not match Apple/UniXNU terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "Android" and "android" not in browser_ua_low and any(k in browser_ua_low for k in ("windows nt", "win64", "macintosh", "iphone", "ipad")):
+                raise ValueError("Browser OS does not match Android terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "Other" and any(k in browser_ua_low for k in ("macintosh", "iphone", "ipad", "android")):
+                raise ValueError("Browser OS does not match terminal probe — cross-device submission blocked.")
 
             probe_token_to_consume = tok
             verified_hw = True

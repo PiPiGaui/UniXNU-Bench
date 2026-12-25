@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import auth
-from .anticheat import RATE_LIMITS, check_github_account_eligible
+from .anticheat import RATE_LIMITS, check_github_account_eligible, detect_x86_reason
 from .config import settings
 from .database import Database
 from .models import RunMode, SocResolution, SocResolveRequest, SubmissionCreate
@@ -29,6 +29,9 @@ db = Database()
 
 class BenchStartRequest(BaseModel):
     mode: RunMode = "overall"
+    arch: str = ""
+    gpu_renderer: str = ""
+    os_family: str = ""
 
 
 class BenchHeartbeatRequest(BaseModel):
@@ -206,8 +209,21 @@ fi
 REPORT_URL="{base_url}/api/v1/probe/session/${{TOKEN}}/report"
 
 collect_report() {{
+  echo "===ARCH==="
+  uname -m 2>/dev/null || true
+
   echo "===UNAME==="
   uname -a 2>/dev/null || true
+
+  echo "===ANDROID_PROPS==="
+  if command -v getprop >/dev/null 2>&1; then
+    for k in ro.soc.model ro.soc.manufacturer ro.board.platform ro.hardware.chipname \\
+             ro.product.board ro.product.device ro.product.model ro.product.manufacturer \\
+             ro.build.version.release ro.build.display.id ro.product.cpu.abi; do
+      v="$(getprop "$k" 2>/dev/null || true)"
+      if [ -n "$v" ]; then printf '%s=%s\\n' "$k" "$v"; fi
+    done
+  fi
 
   echo "===SW_VERS==="
   if command -v sw_vers >/dev/null 2>&1; then
@@ -338,6 +354,16 @@ async def api_report_probe_session(token: str, request: Request) -> dict[str, An
     raw_text = raw_bytes.decode("utf-8", "replace")
     parsed = parse_terminal_probe(raw_text)
 
+    x86_err = detect_x86_reason(
+        arch=str(parsed.get("arch") or ""),
+        kernel_version=str((parsed.get("os") or {}).get("kernel_version") or ""),
+        gpu_name=str((parsed.get("hardware") or {}).get("gpu_name") or ""),
+        gpu_renderer=str((parsed.get("hardware") or {}).get("gpu_renderer") or ""),
+        os_family=str((parsed.get("os") or {}).get("family") or ""),
+    )
+    if x86_err:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
+
     updated = db.complete_probe_session(
         token,
         os_info=parsed["os"],
@@ -381,6 +407,15 @@ async def api_bench_start(req: BenchStartRequest, request: Request) -> dict[str,
     ok_acct, acct_msg = check_github_account_eligible(user)
     if not ok_acct:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
+    ch_arch = (request.headers.get("sec-ch-ua-arch") or "").strip().strip('"')
+    x86_err = detect_x86_reason(
+        arch=req.arch or ch_arch,
+        user_agent=request.headers.get("user-agent") or "",
+        gpu_renderer=req.gpu_renderer,
+        os_family=req.os_family,
+    )
+    if x86_err:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
     client_ip = auth.get_client_ip(request)
     _enforce_rate_limit("bench_start_user", str(user["github_id"]))
     _enforce_rate_limit("bench_start_ip", client_ip)
@@ -417,6 +452,17 @@ async def api_create_submission(payload: SubmissionCreate, request: Request) -> 
     ok_acct, acct_msg = check_github_account_eligible(user)
     if not ok_acct:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
+    ch_arch = (request.headers.get("sec-ch-ua-arch") or "").strip().strip('"')
+    x86_err = detect_x86_reason(
+        arch=payload.hardware.arch or ch_arch,
+        user_agent=payload.hardware.user_agent or (request.headers.get("user-agent") or ""),
+        gpu_name=payload.hardware.gpu_name,
+        gpu_renderer=payload.hardware.gpu_renderer,
+        kernel_version=payload.os.kernel_version,
+        os_family=payload.os.family,
+    )
+    if x86_err:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
     client_ip = auth.get_client_ip(request)
     _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]))
     _enforce_rate_limit("submit_daily_user", str(user["github_id"]))

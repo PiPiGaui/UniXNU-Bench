@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-OsFamily = Literal["macOS", "iPadOS", "iOS", "Other"]
+OsFamily = Literal["macOS", "iPadOS", "iOS", "Android", "Other"]
 GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "Software", "None"]
 ClusterRole = Literal["Prime", "P", "E"]
 RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu"]
@@ -44,6 +44,7 @@ class HardwareProbe(BaseModel):
     gpu_backend: GpuBackend = "None"
     user_agent: str = Field(default="", max_length=300)
     ua_model: str = Field(default="", max_length=128)
+    arch: str = Field(default="", max_length=32)
     ioreg_text: str = Field(default="", max_length=4096)
     browser_cores: int | None = Field(default=None, ge=1, le=256)
     capabilities: dict[str, object] = Field(default_factory=dict)

@@ -390,7 +390,7 @@ function renderDetectBar() {
     <div class="detect-bar">
       <div class="detect-info">
         <span class="pulse-dot"></span>
-        ${srcBadge}
+        ${state.detected.is_x86 ? `<span class="badge badge-danger">${state.lang === "zh" ? "✕ x86 不支持" : "✕ x86 Blocked"}</span>` : srcBadge}
         <span class="badge badge-soc">${escapeHtml(socLabel)}</span>
         ${osBadgeHtml(os)}
         <span class="badge badge-muted num">${hardware.cpu_cores}T · ${(hardware.ram_mb / 1024).toFixed(0)}G</span>
@@ -427,6 +427,7 @@ function renderDetectBar() {
                 <option value="macOS" ${state.overrides.os_family === "macOS" ? "selected" : ""}>macOS</option>
                 <option value="iPadOS" ${state.overrides.os_family === "iPadOS" ? "selected" : ""}>iPadOS</option>
                 <option value="iOS" ${state.overrides.os_family === "iOS" ? "selected" : ""}>iOS</option>
+                <option value="Android" ${state.overrides.os_family === "Android" ? "selected" : ""}>Android</option>
               </select>
             </div>
             <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
@@ -701,7 +702,21 @@ function renderStudioBody() {
 
     <div class="start-wrap">
       ${
-        state.auth.authenticated
+        state.detected?.is_x86
+          ? `
+            <div class="x86-block-box">
+              <strong>${state.lang === "zh" ? "当前设备为 x86 / x86_64 架构，禁止运行跑分" : "x86 / x86_64 Devices Are Not Allowed"}</strong>
+              <div style="margin-top:4px;font-size:12px">
+                ${
+                  state.lang === "zh"
+                    ? "UniXNU-Bench 仅支持 ARM64 硬件（UniXNU macOS / iPadOS / iOS、Android ARM64 设备或 Apple Silicon），请切换到 ARM64 手机或平板访问。"
+                    : "UniXNU-Bench exclusively benchmarks ARM64 hardware (UniXNU macOS / iPadOS / iOS, Android ARM64, and Apple Silicon)."
+                }
+              </div>
+              ${state.detected.x86_reason ? `<div class="mono" style="margin-top:6px;font-size:11px;opacity:0.85">${escapeHtml(state.detected.x86_reason)}</div>` : ""}
+            </div>
+          `
+          : state.auth.authenticated
           ? state.probe.status === "verified"
             ? `
               <button type="button" class="start-btn" id="btn-start-bench">
@@ -727,8 +742,8 @@ function renderStudioBody() {
               <button type="button" class="unverified-link" id="btn-start-unverified">
                 ${
                   state.lang === "zh"
-                    ? "无终端环境（如 iOS / iPadOS）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
-                    : "No Terminal (iOS / iPadOS) — Run Unverified (tagged Unverified, separated from official board)"
+                    ? "无终端环境（iOS / iPadOS / Android）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
+                    : "No Terminal (iOS / iPadOS / Android) — Run Unverified (separated from verified board)"
                 }
               </button>
             `
@@ -797,8 +812,8 @@ function renderProbePanel() {
         <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted)">
           ${
             state.lang === "zh"
-              ? "在平板 / macOS 终端粘贴执行上方指令（开源脚本、仅定向读取 IODeviceTree / sysctl / MetalPluginName，约 0.4 秒），完成后本页面将自动亮绿灯解锁跑分。"
-              : "Paste and run in your UniXNU macOS / SSH terminal (~0.4s, reads IODeviceTree / sysctl / MetalPluginName). This page auto-unlocks upon completion."
+              ? "在 macOS 终端或 Android Termux / ADB Shell 粘贴执行上方指令（开源脚本、支持 IODeviceTree 与 Android getprop，约 0.4 秒），完成后本页面自动亮绿灯解锁跑分。"
+              : "Paste and run in UniXNU macOS Terminal or Android Termux / ADB Shell (~0.4s, reads IODeviceTree / Android getprop). This page auto-unlocks upon completion."
           }
         </div>
       </div>
@@ -995,7 +1010,7 @@ function renderLeaderboardRows() {
                         : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                     }
                     ${versionBadgeHtml(item.bench_version, item.client_version, data.current_version || BENCH_VERSION)}
-                    ${item.soc && item.soc.is_unixnu === false ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
+                    ${item.soc && item.soc.is_unixnu === false && item.os?.family !== "Android" ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
                     <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
                     ${osBadgeHtml(item.os)}
                     ${pageBadgeHtml(item.os.page_size_bytes)}
@@ -1104,7 +1119,7 @@ function render() {
             </button>
           </div>
           <div class="os-pills">
-            ${["all", "macOS", "iPadOS", "iOS"]
+            ${["all", "macOS", "iPadOS", "iOS", "Android"]
               .map(
                 (os) => `
                   <button type="button" class="os-pill ${state.boardOs === os ? "active" : ""}" data-board-os="${os}">
@@ -1259,14 +1274,30 @@ function bindEvents() {
 }
 
 async function startBenchmark() {
+  if (state.detected?.is_x86) {
+    showToast(state.lang === "zh" ? "不支持 x86 设备，仅允许 ARM64 设备运行跑分" : "x86 devices are not allowed");
+    return;
+  }
   if (!state.auth.authenticated) {
     triggerGithubLogin();
+    return;
+  }
+  if (!state.detected) {
+    state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
+  }
+  if (state.detected?.is_x86) {
+    render();
+    showToast(state.lang === "zh" ? "不支持 x86 设备，仅允许 ARM64 设备运行跑分" : "x86 devices are not allowed");
     return;
   }
   // Server-side authorization & anti-cheat challenge ticket before running benchmark
   let ticketInfo = null;
   try {
-    ticketInfo = await api.startBench(state.selectedMode);
+    ticketInfo = await api.startBench(state.selectedMode, {
+      arch: state.detected?.hardware?.arch || "",
+      gpu_renderer: state.detected?.hardware?.gpu_renderer || "",
+      os_family: state.detected?.os?.family || "",
+    });
   } catch (err) {
     if (err.status === 401) {
       state.auth = { ...state.auth, authenticated: false, user: null };

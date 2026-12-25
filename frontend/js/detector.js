@@ -10,6 +10,10 @@ function detectOsFromBrowser() {
   const plat = navigator.platform || "";
   const touch = navigator.maxTouchPoints || 0;
 
+  if (/Android/i.test(ua)) {
+    const m = ua.match(/Android\s+(\d+(?:\.\d+)?)/i);
+    return { family: "Android", version: m ? m[1] : "" };
+  }
   if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1 && !/Chrome\/|Chromium\/|Edg\//i.test(ua))) {
     const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i) || ua.match(/Version\/(\d+\.\d+)/i);
     return { family: "iPadOS", version: m ? m[1].replace(/_/g, ".") : "" };
@@ -23,6 +27,37 @@ function detectOsFromBrowser() {
     return { family: "macOS", version: m ? m[1].replace(/_/g, ".") : "" };
   }
   return { family: "Other", version: "" };
+}
+
+function detectArchFromBrowser(uaHints, gpuRenderer, osFamily) {
+  const ua = navigator.userAgent || "";
+  const plat = navigator.platform || "";
+  const hintArch = (uaHints?.architecture || "").toLowerCase();
+
+  if (hintArch === "x86" || hintArch === "x86_64" || hintArch === "amd64") {
+    return { arch: "x86_64", isX86: true, reason: `User-Agent Client Hints (${hintArch})` };
+  }
+  if (hintArch === "arm" || hintArch === "arm64") {
+    return { arch: "arm64", isX86: false, reason: "" };
+  }
+
+  const gpuLow = (gpuRenderer || "").toLowerCase();
+  if (/(?:direct3d|d3d11|d3d12|nvidia\s+(?:geforce|rtx|gtx|quadro)|intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)/i.test(gpuLow)) {
+    return { arch: "x86_64", isX86: true, reason: `Desktop x86 GPU (${gpuRenderer.slice(0, 48)})` };
+  }
+
+  // Note: macOS ARM64 Safari freezes "Intel Mac OS X" / "MacIntel" in UA — NEVER treat that alone as x86!
+  const explicitArmUa = /\b(?:arm64|aarch64|armv8|armv9)\b/i.test(ua) || /\b(?:arm64|aarch64)\b/i.test(plat);
+  if (explicitArmUa) {
+    return { arch: "arm64", isX86: false, reason: "" };
+  }
+  if (/\b(?:windows nt|win64|wow64|x86_64|amd64|i686|i386)\b/i.test(ua) || /\b(?:win32|win64|x86_64|i686|i386)\b/i.test(plat)) {
+    return { arch: "x86_64", isX86: true, reason: `Browser Platform (${plat || "Windows/x86"})` };
+  }
+  if (osFamily === "Android" && /\b(?:x86_64|x86|i686)\b/i.test(ua)) {
+    return { arch: "x86_64", isX86: true, reason: "Android x86 Emulator" };
+  }
+  return { arch: "arm64", isX86: false, reason: "" };
 }
 
 async function detectUaHints() {
@@ -288,6 +323,7 @@ export async function detectHardware(overrides = {}) {
   const wasm = detectWasmCapabilities();
 
   const gpuRenderer = [webgl.renderer, webgpu.description].filter(Boolean).join(" / ");
+  const archInfo = detectArchFromBrowser(uaHints, gpuRenderer, overrides.os_family || browserOs.family);
   const os = localProbe
     ? {
         family: localProbe.os_family || browserOs.family,
@@ -336,6 +372,7 @@ export async function detectHardware(overrides = {}) {
     gpu_backend: webgpu.supported ? "WebGPU" : webgl.supported ? "WebGL2" : "None",
     user_agent: navigator.userAgent || "",
     ua_model: uaHints?.model || "",
+    arch: archInfo.arch,
     capabilities,
     claimed_soc: overrides.claimed_soc || "",
     claimed_device: overrides.claimed_device || "",
@@ -386,6 +423,8 @@ export async function detectHardware(overrides = {}) {
 
   return {
     source,
+    is_x86: archInfo.isX86,
+    x86_reason: archInfo.reason,
     os,
     hardware,
     capabilities,

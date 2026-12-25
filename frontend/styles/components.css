@@ -1286,6 +1286,24 @@
   border-color: #f5d0de;
 }
 
+.badge-android {
+  background: #eefbf3;
+  color: #15803d;
+  border-color: #bfe8ce;
+}
+
+.x86-block-box {
+  max-width: 560px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
 .badge-soc {
   background: var(--bg-subtle);
   color: var(--text-primary);
