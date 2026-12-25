@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS submissions (
     cpu_multi INTEGER,
     memory_score INTEGER,
     gpu_score INTEGER,
+    extreme_score INTEGER,
+    cpu_extreme INTEGER,
+    gpu_extreme INTEGER,
     overall_score INTEGER,
     overall_compute INTEGER,
     has_gpu INTEGER NOT NULL DEFAULT 0,
@@ -169,6 +172,7 @@ SORT_COLUMNS = {
     "cpu_multi": "cpu_multi",
     "memory": "memory_score",
     "gpu": "gpu_score",
+    "extreme": "extreme_score",
     "newest": "created_at",
 }
 
@@ -210,8 +214,12 @@ class Database:
             _ensure_col("submissions", "integrity_flags_json", "integrity_flags_json TEXT NOT NULL DEFAULT '[]'")
             _ensure_col("submissions", "run_duration_sec", "run_duration_sec REAL NOT NULL DEFAULT 0")
             _ensure_col("submissions", "is_superseded", "is_superseded INTEGER NOT NULL DEFAULT 0")
+            _ensure_col("submissions", "extreme_score", "extreme_score INTEGER")
+            _ensure_col("submissions", "cpu_extreme", "cpu_extreme INTEGER")
+            _ensure_col("submissions", "gpu_extreme", "gpu_extreme INTEGER")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_integrity ON submissions(integrity_status, is_superseded)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_extreme ON submissions(extreme_score DESC)")
             _ensure_col("sessions", "unixnu_repos_json", "unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
             _ensure_col("sessions", "account_created_at", "account_created_at TEXT NOT NULL DEFAULT ''")
             _ensure_col("probe_sessions", "session_hash", "session_hash TEXT NOT NULL DEFAULT ''")
@@ -767,11 +775,12 @@ class Database:
 
         # Server-side canonical score recomputation (ignores forged client score fields)
         raw_subtests = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
-        srv_1t, srv_nt, srv_mem, srv_gpu, subtests_dict = server_recompute_scores(
+        srv_1t, srv_nt, srv_mem, srv_gpu, srv_ex, srv_ex_cpu, srv_ex_gpu, subtests_dict = server_recompute_scores(
             client_cpu_single=payload.scores.cpu_single,
             client_cpu_multi=payload.scores.cpu_multi,
             client_memory=payload.scores.memory,
             client_gpu=payload.scores.gpu,
+            client_extreme=payload.scores.extreme,
             subtests=raw_subtests,
         )
 
@@ -779,7 +788,7 @@ class Database:
             cpu_single=srv_1t,
             cpu_multi=srv_nt,
             memory=srv_mem,
-            gpu=srv_gpu,
+            gpu=srv_gpu or srv_ex_gpu,
             cpu_cores=eff_hw["cpu_cores"],
             gpu_backend=eff_hw["gpu_backend"],
             gpu_name=eff_hw["gpu_name"] or eff_hw["gpu_renderer"],
@@ -840,6 +849,7 @@ class Database:
                     soc_confidence, soc_method, isa_check,
                     cpu_cores, ram_mb, gpu_name, gpu_backend,
                     cpu_single, cpu_multi, memory_score, gpu_score,
+                    extreme_score, cpu_extreme, gpu_extreme,
                     overall_score, overall_compute, has_gpu, adaptation_score, adaptation_json,
                     hardware_json, subtests_json, resolution_json, warnings_json,
                     verified_hw, probe_source,
@@ -854,6 +864,7 @@ class Database:
                     ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?,
@@ -900,6 +911,9 @@ class Database:
                     srv_nt,
                     srv_mem,
                     srv_gpu,
+                    srv_ex,
+                    srv_ex_cpu,
+                    srv_ex_gpu,
                     computed.overall,
                     computed.overall_compute,
                     1 if computed.has_gpu else 0,
@@ -1074,6 +1088,9 @@ class Database:
                 "cpu_multi": row["cpu_multi"],
                 "memory": row["memory_score"],
                 "gpu": row["gpu_score"],
+                "extreme": row["extreme_score"] if "extreme_score" in row.keys() else None,
+                "cpu_extreme": row["cpu_extreme"] if "cpu_extreme" in row.keys() else None,
+                "gpu_extreme": row["gpu_extreme"] if "gpu_extreme" in row.keys() else None,
                 "has_gpu": bool(row["has_gpu"]),
             },
             "adaptation": {
@@ -1143,7 +1160,7 @@ class Database:
         ]
         params: list[Any] = []
 
-        if category in ("overall", "cpu_single", "cpu_multi", "memory", "gpu"):
+        if category in ("overall", "cpu_single", "cpu_multi", "memory", "gpu", "extreme"):
             where.append(f"{sort_col} IS NOT NULL")
         if verified_only:
             where.append("verified_hw = 1")
@@ -1195,7 +1212,8 @@ class Database:
                     MAX(cpu_single) AS cpu_single,
                     MAX(cpu_multi) AS cpu_multi,
                     MAX(memory_score) AS memory,
-                    MAX(gpu_score) AS gpu
+                    MAX(gpu_score) AS gpu,
+                    MAX(extreme_score) AS extreme
                 FROM submissions {where_sql}
                 """,
                 params,
@@ -1232,6 +1250,7 @@ class Database:
                 "cpu_multi": max_row["cpu_multi"] or 1,
                 "memory": max_row["memory"] or 1,
                 "gpu": max_row["gpu"] or 1,
+                "extreme": max_row["extreme"] or 1,
             },
             "items": items,
         }

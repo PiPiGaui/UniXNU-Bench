@@ -103,7 +103,7 @@ def test_clean_empty_leaderboard_on_boot(client: TestClient) -> None:
     r = client.get("/api/v1/leaderboard")
     assert r.status_code == 200
     assert r.json()["total"] == 0
-    assert r.json()["current_version"] == "v2.2"
+    assert r.json()["current_version"] == "v2.3"
 
 
 def test_unauthenticated_bench_start_and_submit_are_blocked(client: TestClient) -> None:
@@ -255,6 +255,43 @@ hw.optional.arm.FEAT_SHA3: 1
     # 2e. Rate limit blocks rapid repeat submit within 90s cooldown
     r_rl = client.post("/api/v1/submissions", json=base_payload)
     assert r_rl.status_code == 429
+
+    # 3b. Extreme mode (CPU Extreme + GPU Extreme) submits, recomputes canonically, and ranks on ?category=extreme
+    _clear_rate_limits(app_main.db)
+    start_ex = client.post("/api/v1/bench/start", json={"mode": "extreme"}).json()
+    t_ex = start_ex["ticket"]
+    _backdate_ticket(app_main.db, t_ex, seconds_ago=65)
+    for idx in range(4):
+        assert client.post("/api/v1/bench/heartbeat", json={"ticket": t_ex, "stage": "extreme_gpu", "step_key": f"ex_{idx}"}).status_code == 200
+    ex_resp = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "extreme",
+            "client_version": "web-2.3",
+            "bench_ticket": t_ex,
+            "proof_hash": compute_challenge_hash(start_ex["nonce"], start_ex["challenge_iters"]),
+            "os": {"family": "Windows", "version": "11", "page_size_bytes": 4096},
+            "hardware": {"arch": "x86_64", "cpu_cores": 20, "ram_mb": 32768, "gpu_name": "RTX 4090", "gpu_backend": "WebGPU"},
+            "scores": {
+                "extreme": 100,  # forged low -> server MUST recompute from raw subtests
+                "subtests": {
+                    "extreme_cpu_fp64": {"score": 100, "value": 40.0, "unit": "GFLOPS (20T)"},
+                    "extreme_cpu_wasm_crypto": {"score": 100, "value": 80.0, "unit": "GOPS (20T)"},
+                    "extreme_gpu_fp32_burn": {"score": 100, "value": 800.0, "unit": "GFLOPS (2K Burn)"},
+                    "extreme_gpu_raymarch": {"score": 100, "value": 150.0, "unit": "FPS (RT/AO)"},
+                },
+            },
+        },
+    )
+    assert ex_resp.status_code == 201
+    ex_run = ex_resp.json()
+    assert ex_run["scores"]["cpu_extreme"] > 20000
+    assert ex_run["scores"]["gpu_extreme"] > 20000
+    assert ex_run["scores"]["extreme"] > 20000
+    lb_ex = client.get("/api/v1/leaderboard?category=extreme&verified_only=false").json()
+    assert lb_ex["total"] == 1
+    assert lb_ex["items"][0]["id"] == ex_run["id"]
 
     # 3. Physically impossible score gets FLAGGED and kept off public leaderboard until admin approves
     _clear_rate_limits(app_main.db)

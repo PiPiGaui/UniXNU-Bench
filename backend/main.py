@@ -615,7 +615,7 @@ def api_stats() -> dict[str, Any]:
 
 @app.get("/api/v1/leaderboard", tags=["leaderboard"])
 def api_leaderboard(
-    category: str = Query(default="overall", pattern="^(overall|cpu_single|cpu_multi|memory|gpu|newest)$"),
+    category: str = Query(default="overall", pattern="^(overall|cpu_single|cpu_multi|memory|gpu|extreme|newest)$"),
     os_family: str | None = Query(default=None),
     soc: str | None = Query(default=None),
     page_size: int | None = Query(default=None),

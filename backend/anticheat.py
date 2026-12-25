@@ -15,6 +15,7 @@ MIN_RUN_DURATION_SEC: dict[str, float] = {
     "cpu_multi": 18.0,
     "memory": 14.0,
     "gpu": 11.0,
+    "extreme": 30.0,
 }
 
 # Minimum progressive stage heartbeats expected before submission
@@ -24,6 +25,7 @@ MIN_HEARTBEATS: dict[str, int] = {
     "cpu_multi": 3,
     "memory": 3,
     "gpu": 2,
+    "extreme": 4,
 }
 
 # Sequential SHA-256 chain iterations (fast ~3ms in CPython, strictly sequential Proof-of-Execution in JS)
@@ -135,7 +137,19 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
         return _clamp_score(v * 9200.0)
     if key == "gpu_webgpu_compute":
         return _clamp_score(v * 36.0)
-    # cpu_multi_sustained & apple_vsync_compositor have composite formulas -> generous sanity clamp
+    if key == "extreme_cpu_fp64":
+        return _clamp_score(v * 640.0)
+    if key == "extreme_cpu_wasm_crypto":
+        return _clamp_score(v * 260.0)
+    if key == "extreme_gpu_fp32_burn":
+        return _clamp_score(v * 42.0)
+    if key == "extreme_gpu_raymarch":
+        return _clamp_score(v * 140.0)
+    if key == "extreme_gpu_vram_overdraw":
+        return _clamp_score(v * 1450.0)
+    if key == "extreme_gpu_webgpu_tflops":
+        return _clamp_score(v * 28.0)
+    # cpu_multi_sustained, extreme_cpu_torture & apple_vsync_compositor have composite formulas -> generous sanity clamp
     return max(80, min(fallback_score, 2000000))
 
 
@@ -155,6 +169,12 @@ GPU_KEYS = {
     "gpu_pso_compile", "gpu_shader_fp32", "gpu_raymarch_3d",
     "gpu_geometry_tris", "gpu_texture_fill", "gpu_webgpu_compute",
 }
+EXTREME_CPU_KEYS = {
+    "extreme_cpu_fp64", "extreme_cpu_wasm_crypto", "extreme_cpu_torture",
+}
+EXTREME_GPU_KEYS = {
+    "extreme_gpu_fp32_burn", "extreme_gpu_raymarch", "extreme_gpu_vram_overdraw", "extreme_gpu_webgpu_tflops",
+}
 
 
 def server_recompute_scores(
@@ -163,17 +183,20 @@ def server_recompute_scores(
     client_cpu_multi: int | None,
     client_memory: int | None,
     client_gpu: int | None,
+    client_extreme: int | None = None,
     subtests: dict[str, dict[str, Any]],
-) -> tuple[int | None, int | None, int | None, int | None, dict[str, dict[str, Any]]]:
+) -> tuple[int | None, int | None, int | None, int | None, int | None, int | None, int | None, dict[str, dict[str, Any]]]:
     """Recompute every subtest & category score server-side from raw measured values so forged client scores are ignored."""
     if not subtests:
-        return client_cpu_single, client_cpu_multi, client_memory, client_gpu, {}
+        return client_cpu_single, client_cpu_multi, client_memory, client_gpu, client_extreme, None, None, {}
 
     rebuilt: dict[str, dict[str, Any]] = {}
     b_1t: list[int] = []
     b_nt: list[int] = []
     b_mem: list[int] = []
     b_gpu: list[int] = []
+    b_ex_cpu: list[int] = []
+    b_ex_gpu: list[int] = []
 
     for k, item in subtests.items():
         val = float(item.get("value", 0))
@@ -188,12 +211,29 @@ def server_recompute_scores(
             b_mem.append(sc)
         elif k in GPU_KEYS:
             b_gpu.append(sc)
+        elif k in EXTREME_CPU_KEYS:
+            b_ex_cpu.append(sc)
+        elif k in EXTREME_GPU_KEYS:
+            b_ex_gpu.append(sc)
+
+    ex_cpu = _geo_mean(b_ex_cpu) if b_ex_cpu else None
+    ex_gpu = _geo_mean(b_ex_gpu) if b_ex_gpu else None
+    ex_total: int | None = None
+    if ex_cpu and ex_gpu:
+        ex_total = _geo_mean([ex_cpu, ex_gpu])
+    elif ex_cpu or ex_gpu:
+        ex_total = ex_cpu or ex_gpu
+    else:
+        ex_total = client_extreme
 
     return (
         _geo_mean(b_1t) if b_1t else client_cpu_single,
         _geo_mean(b_nt) if b_nt else client_cpu_multi,
         _geo_mean(b_mem) if b_mem else client_memory,
         _geo_mean(b_gpu) if b_gpu else client_gpu,
+        ex_total,
+        ex_cpu,
+        ex_gpu,
         rebuilt,
     )
 

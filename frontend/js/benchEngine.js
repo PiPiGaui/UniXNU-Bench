@@ -13,8 +13,8 @@
  *      2048x2048 Mipmap Texture Fillrate, WebGPU WGSL Compute Shader (when supported)
  */
 
-export const BENCH_VERSION = "v2.2";
-export const BENCH_CLIENT_VERSION = "web-2.2";
+export const BENCH_VERSION = "v2.3";
+export const BENCH_CLIENT_VERSION = "web-2.3";
 
 const WORKER_SOURCE = `
 // ---- Tiny programmatic WASM encoder so bytecode is guaranteed valid ----
@@ -434,6 +434,78 @@ function benchCacheStaircase(durationMs) {
   return { l1_32k, l2_512k, l3_4m, dram_32m };
 }
 
+function benchExtremeFp64(durationMs) {
+  // 128x128 unrolled dense FP64 matrix multiply — saturates CPU FPU pipelines & L2 cache at 100% TDP
+  const N = 128;
+  const a = new Float64Array(N * N);
+  const b = new Float64Array(N * N);
+  const c = new Float64Array(N * N);
+  for (let i = 0; i < N * N; i++) {
+    a[i] = ((i * 19 + 7) % 97) * 0.011;
+    b[i] = ((i * 29 + 13) % 89) * 0.013;
+  }
+  const start = performance.now();
+  let ops = 0;
+  const flopsPerIter = 2 * N * N * N;
+  while (performance.now() - start < durationMs) {
+    for (let i = 0; i < N; i++) {
+      const rowA = i * N;
+      const rowC = i * N;
+      for (let k = 0; k < N; k++) {
+        const aik = a[rowA + k];
+        const rowB = k * N;
+        for (let j = 0; j < N; j += 4) {
+          c[rowC + j]     += aik * b[rowB + j];
+          c[rowC + j + 1] += aik * b[rowB + j + 1];
+          c[rowC + j + 2] += aik * b[rowB + j + 2];
+          c[rowC + j + 3] += aik * b[rowB + j + 3];
+        }
+      }
+    }
+    ops += flopsPerIter;
+    // Prevent denormals / infinity over long extreme burn
+    c[0] *= 0.0001;
+  }
+  const sec = Math.max(0.05, (performance.now() - start) / 1000);
+  return { gflops: (ops / 1e9) / sec, checksum: c[0] };
+}
+
+async function benchExtremeWasmCrypto(durationMs) {
+  const fn = getWasmBench();
+  const hasCrypto = Boolean(self.crypto && self.crypto.subtle);
+  const data = new Uint8Array(256 * 1024);
+  for (let i = 0; i < data.length; i += 257) data[i] = (i * 41) & 255;
+  let key = null;
+  if (hasCrypto) {
+    try {
+      key = await self.crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    } catch {}
+  }
+  const iv = new Uint8Array(12);
+  const start = performance.now();
+  let units = 0, acc = 0, round = 0;
+  while (performance.now() - start < durationMs) {
+    if (fn) {
+      acc ^= fn(1200000);
+    } else {
+      let x = 0x12345678 ^ round;
+      for (let i = 0; i < 600000; i++) x = (Math.imul(x, 1664525) + 1013904223) | 0;
+      acc ^= x;
+    }
+    units += 1.2;
+    if (key) {
+      iv[0] = round & 255;
+      iv[1] = (round >> 8) & 255;
+      await self.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data);
+      await self.crypto.subtle.digest("SHA-256", data);
+      units += 0.9;
+    }
+    round++;
+  }
+  const sec = Math.max(0.05, (performance.now() - start) / 1000);
+  return { gops: units / sec, checksum: acc };
+}
+
 self.onmessage = async (e) => {
   const { task, durationMs } = e.data;
   try {
@@ -448,6 +520,8 @@ self.onmessage = async (e) => {
     else if (task === "mem_write") self.postMessage(benchMemSeqWrite(durationMs));
     else if (task === "mem_triad") self.postMessage(benchMemStreamTriad(durationMs));
     else if (task === "cache_staircase") self.postMessage(benchCacheStaircase(durationMs));
+    else if (task === "extreme_fp64") self.postMessage(benchExtremeFp64(durationMs));
+    else if (task === "extreme_wasm_crypto") self.postMessage(await benchExtremeWasmCrypto(durationMs));
   } catch (err) {
     self.postMessage({ error: String(err && err.message || err) });
   }
@@ -509,12 +583,217 @@ function clampScore(val, max = 2000000) {
 }
 
 // ============================================================
-// GPU BENCHMARKS (Rendered LIVE onto provided <canvas> element)
+// GPU BENCHMARKS (High-Duty-Cycle Adaptive FBO + iOS Safari Safe)
 // ============================================================
+const SYNC_PX = new Uint8Array(4);
+
+function isMobileOrSafari() {
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+  const isAndroidOrHarmony = /Android|HarmonyOS|OpenHarmony/i.test(ua);
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
+  return { isIOS, isMobile: isIOS || isAndroidOrHarmony, isSafari };
+}
+
+function fastYield() {
+  return new Promise((resolve) => {
+    if (typeof MessageChannel !== "undefined") {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => resolve();
+      ch.port2.postMessage(0);
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
+function rafYield() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (!done) {
+        done = true;
+        resolve();
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(finish);
+      setTimeout(finish, 48); // fallback if tab is headless/backgrounded
+    } else {
+      setTimeout(finish, 16);
+    }
+  });
+}
+
+function withTimeout(promise, ms, label = "GPU op") {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    Promise.resolve(promise).then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
+}
+
+function gpuSync(gl) {
+  // 1x1 readPixels forces a genuine GPU fence drain across D3D11, Metal, Vulkan, OpenGL ES & iOS Safari
+  gl.flush();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, SYNC_PX);
+}
+
+function getFragPrecision(gl) {
+  try {
+    const fmt = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+    if (fmt && fmt.precision > 0) return "highp";
+  } catch {}
+  return "mediump";
+}
+
 function createGL(canvas) {
-  const gl = canvas.getContext("webgl2", { antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true })
-    || canvas.getContext("webgl", { antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  // Note: preserveDrawingBuffer: false avoids iOS Safari IOSurface double-copy stalls & context loss!
+  const attrs = {
+    antialias: false,
+    alpha: false,
+    depth: true,
+    stencil: false,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: false,
+    failIfMajorPerformanceCaveat: false,
+  };
+  const tryCtx = (el) => {
+    if (!el) return null;
+    try {
+      return el.getContext("webgl2", attrs)
+        || el.getContext("webgl", attrs)
+        || el.getContext("experimental-webgl", attrs);
+    } catch {
+      return null;
+    }
+  };
+  let gl = tryCtx(canvas);
+  if (!gl) {
+    // Fallback to a fresh detached canvas (recovers if visible canvas lost context or failed layout on iOS Safari)
+    const fallback = document.createElement("canvas");
+    fallback.width = 640;
+    fallback.height = 400;
+    gl = tryCtx(fallback);
+  }
+  if (gl && gl.canvas && !gl.canvas._uxbCtxBound) {
+    gl.canvas._uxbCtxBound = true;
+    gl.canvas.addEventListener("webglcontextlost", (e) => e.preventDefault(), false);
+  }
   return gl;
+}
+
+function createOffscreenTarget(gl, reqW, reqH, withDepth = false) {
+  try {
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+    const maxRb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048;
+    const w = Math.max(256, Math.min(reqW, maxTex, maxRb));
+    const h = Math.max(256, Math.min(reqH, maxTex, maxRb));
+    const fbo = gl.createFramebuffer();
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    let depthRb = null;
+    if (withDepth) {
+      depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+    }
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      if (depthRb) gl.deleteRenderbuffer(depthRb);
+      gl.deleteTexture(tex);
+      gl.deleteFramebuffer(fbo);
+      return null;
+    }
+    return {
+      fbo,
+      tex,
+      depthRb,
+      width: w,
+      height: h,
+      destroy() {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (depthRb) gl.deleteRenderbuffer(depthRb);
+        gl.deleteTexture(tex);
+        gl.deleteFramebuffer(fbo);
+      },
+    };
+  } catch {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return null;
+  }
+}
+
+/**
+ * Adaptive high-duty-cycle GPU loop:
+ * Scales draws-per-burst dynamically so each GPU submission runs ~85ms (48ms on mobile/iOS)
+ * at 95–100% real GPU load without triggering mobile Metal watchdog or setTimeout(0) 4ms throttling!
+ */
+async function runAdaptiveGpuLoop({ gl, target, durationMs, signal, drawOne, drawPreview, maxBatch = 160 }) {
+  const { isMobile, isIOS } = isMobileOrSafari();
+  const targetBurstMs = isIOS ? 42 : isMobile ? 55 : 88;
+  const fboW = target ? target.width : gl.canvas.width;
+  const fboH = target ? target.height : gl.canvas.height;
+
+  // Warmup single draw to compile pipeline & calibrate GPU speed
+  if (target) gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+  gl.viewport(0, 0, fboW, fboH);
+  const w0 = performance.now();
+  drawOne(0);
+  gpuSync(gl);
+  const singleMs = Math.max(0.25, performance.now() - w0);
+
+  let batch = Math.max(1, Math.min(maxBatch, Math.round(targetBurstMs / singleMs)));
+  let totalDraws = 0;
+  let lastPreviewAt = performance.now();
+  const start = performance.now();
+
+  while (performance.now() - start < durationMs) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (gl.isContextLost()) break;
+
+    if (target) gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, fboW, fboH);
+
+    const b0 = performance.now();
+    for (let k = 0; k < batch; k++) {
+      drawOne(totalDraws++);
+    }
+    gpuSync(gl);
+    const bMs = Math.max(0.2, performance.now() - b0);
+
+    // Smoothly adjust burst size to keep GPU ~95-99% busy while staying safely below watchdog/TDR limits
+    const ratio = targetBurstMs / bMs;
+    const nextBatch = Math.round(batch * Math.max(0.45, Math.min(2.2, ratio)));
+    batch = Math.max(1, Math.min(maxBatch, nextBatch));
+
+    const now = performance.now();
+    if (now - lastPreviewAt >= 135) {
+      if (target) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+        drawPreview ? drawPreview(totalDraws) : drawOne(totalDraws);
+      }
+      lastPreviewAt = now;
+      await rafYield();
+    } else {
+      await fastYield();
+    }
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const sec = Math.max(0.05, (performance.now() - start) / 1000);
+  return { totalDraws, sec, width: fboW, height: fboH };
 }
 
 function buildProgram(gl, vsSrc, fsSrc) {
@@ -522,17 +801,29 @@ function buildProgram(gl, vsSrc, fsSrc) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      gl.deleteShader(s);
+      return null;
+    }
     return s;
   };
   const vs = compile(gl.VERTEX_SHADER, vsSrc);
   const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-  if (!vs || !fs) return null;
+  if (!vs || !fs) {
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    return null;
+  }
   const p = gl.createProgram();
   gl.attachShader(p, vs);
   gl.attachShader(p, fs);
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    gl.deleteProgram(p);
+    return null;
+  }
   return p;
 }
 
@@ -543,21 +834,20 @@ const FULLSCREEN_VS = `
 `;
 
 async function gpuBenchFractalAlu(gl, durationMs, signal) {
+  const prec = getFragPrecision(gl);
   const fs = `
-    precision highp float;
+    precision ${prec} float;
     varying vec2 uv;
     uniform float u_t;
     void main() {
       vec2 z = (uv - 0.5) * 2.5;
       vec2 c = vec2(-0.745 + sin(u_t) * 0.05, 0.186 + cos(u_t * 1.3) * 0.05);
-      float iter = 0.0;
       vec3 acc = vec3(0.0);
       for (int i = 0; i < 96; i++) {
         z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
         float m2 = dot(z, z);
         acc += vec3(sin(z.x + u_t), cos(z.y - u_t), exp(-m2 * 0.35));
         if (m2 > 16.0) z *= 0.25;
-        iter += 1.0;
       }
       vec3 col = 0.5 + 0.5 * cos(acc * 0.08 + vec3(0.2, 1.4, 2.7));
       gl_FragColor = vec4(col, 1.0);
@@ -574,34 +864,33 @@ async function gpuBenchFractalAlu(gl, durationMs, signal) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const uT = gl.getUniformLocation(prog, "u_t");
 
-  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-  gl.uniform1f(uT, 0.1);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  gl.finish();
-
-  const start = performance.now();
-  let frames = 0;
-  while (performance.now() - start < durationMs) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    for (let b = 0; b < 4; b++) {
-      gl.uniform1f(uT, frames * 0.04);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      frames++;
-    }
-    gl.finish();
-    await new Promise((r) => setTimeout(r, 0));
+  const { isMobile } = isMobileOrSafari();
+  const target = createOffscreenTarget(gl, isMobile ? 768 : 1024, isMobile ? 768 : 1024, false);
+  try {
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      drawOne: (f) => {
+        gl.uniform1f(uT, f * 0.04);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+    });
+    const pixels = width * height;
+    const gflops = (totalDraws * pixels * 96 * 14 / 1e9) / sec;
+    return { score: clampScore(gflops * 135), value: Number(gflops.toFixed(1)), unit: "GFLOPS" };
+  } finally {
+    if (target) target.destroy();
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
   }
-  const sec = Math.max(0.05, (performance.now() - start) / 1000);
-  const pixels = gl.canvas.width * gl.canvas.height;
-  const gflops = (frames * pixels * 96 * 14 / 1e9) / sec;
-  gl.deleteBuffer(buf);
-  gl.deleteProgram(prog);
-  return { score: clampScore(gflops * 135), value: Number(gflops.toFixed(1)), unit: "GFLOPS" };
 }
 
 async function gpuBenchRaymarch3D(gl, durationMs, signal) {
+  const prec = getFragPrecision(gl);
   const fs = `
-    precision highp float;
+    precision ${prec} float;
     varying vec2 uv;
     uniform float u_t;
     float sdTorus(vec3 p, vec2 t) { vec2 q = vec2(length(p.xz) - t.x, p.y); return length(q) - t.y; }
@@ -652,28 +941,31 @@ async function gpuBenchRaymarch3D(gl, durationMs, signal) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const uT = gl.getUniformLocation(prog, "u_t");
 
-  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-  const start = performance.now();
-  let frames = 0;
-  while (performance.now() - start < durationMs) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    for (let b = 0; b < 3; b++) {
-      gl.uniform1f(uT, frames * 0.05);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      frames++;
-    }
-    gl.finish();
-    await new Promise((r) => setTimeout(r, 0));
+  const { isMobile } = isMobileOrSafari();
+  const target = createOffscreenTarget(gl, isMobile ? 640 : 1024, isMobile ? 480 : 640, false);
+  try {
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      drawOne: (f) => {
+        gl.uniform1f(uT, f * 0.05);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+    });
+    // Normalize FPS to 640x400 reference pixel count so high-res FBO scaling remains fair across all GPUs
+    const normFps = (totalDraws / sec) * ((width * height) / (640 * 400));
+    return { score: clampScore(normFps * 62), value: Number(normFps.toFixed(1)), unit: "FPS (eq)" };
+  } finally {
+    if (target) target.destroy();
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
   }
-  const sec = Math.max(0.05, (performance.now() - start) / 1000);
-  const fps = frames / sec;
-  gl.deleteBuffer(buf);
-  gl.deleteProgram(prog);
-  return { score: clampScore(fps * 62), value: Number(fps.toFixed(1)), unit: "FPS" };
 }
 
 async function gpuBenchGeometryTris(gl, durationMs, signal) {
-  // High-density 3D wave torus mesh (~128,000 triangles per draw)
+  // High-density 3D wave torus mesh (~153,600 triangles per draw)
   const vs = `
     attribute vec3 pos;
     attribute vec3 norm;
@@ -702,7 +994,7 @@ async function gpuBenchGeometryTris(gl, durationMs, signal) {
   const prog = buildProgram(gl, vs, fs);
   if (!prog) return null;
 
-  const U = 160, V = 160; // 160*160*2 = 51,200 triangles per layer, drawn 3x = 153,600 tris/frame
+  const U = 160, V = 160;
   const verts = new Float32Array(U * V * 6);
   let ptr = 0;
   for (let i = 0; i < U; i++) {
@@ -758,31 +1050,34 @@ async function gpuBenchGeometryTris(gl, durationMs, signal) {
   const uT = gl.getUniformLocation(prog, "u_t");
 
   gl.enable(gl.DEPTH_TEST);
-  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
   const idxType = useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-
-  const start = performance.now();
-  let totalTris = 0, step = 0;
-  while (performance.now() - start < durationMs) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    gl.clearColor(0.03, 0.05, 0.1, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    for (let layer = 0; layer < 3; layer++) {
-      gl.uniform1f(uT, step * 0.04 + layer * 0.5);
-      gl.drawElements(gl.TRIANGLES, ip, idxType, 0);
-      totalTris += trisPerDraw;
-    }
-    gl.finish();
-    step++;
-    await new Promise((r) => setTimeout(r, 0));
+  const { isMobile } = isMobileOrSafari();
+  const target = createOffscreenTarget(gl, isMobile ? 640 : 1024, isMobile ? 480 : 640, true);
+  try {
+    const { totalDraws, sec } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      drawOne: (step) => {
+        gl.clearColor(0.03, 0.05, 0.1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        for (let layer = 0; layer < 3; layer++) {
+          gl.uniform1f(uT, step * 0.04 + layer * 0.5);
+          gl.drawElements(gl.TRIANGLES, ip, idxType, 0);
+        }
+      },
+    });
+    const mtris = ((totalDraws * 3 * trisPerDraw) / 1e6) / sec;
+    return { score: clampScore(mtris * 260), value: Number(mtris.toFixed(1)), unit: "MTris/s" };
+  } finally {
+    gl.disable(gl.DEPTH_TEST);
+    gl.disableVertexAttribArray(nLoc);
+    if (target) target.destroy();
+    gl.deleteBuffer(vbo);
+    gl.deleteBuffer(ibo);
+    gl.deleteProgram(prog);
   }
-  gl.disable(gl.DEPTH_TEST);
-  const sec = Math.max(0.05, (performance.now() - start) / 1000);
-  const mtris = (totalTris / 1e6) / sec;
-  gl.deleteBuffer(vbo);
-  gl.deleteBuffer(ibo);
-  gl.deleteProgram(prog);
-  return { score: clampScore(mtris * 260), value: Number(mtris.toFixed(1)), unit: "MTris/s" };
 }
 
 async function gpuBenchTextureFill(gl, durationMs, signal) {
@@ -817,7 +1112,10 @@ async function gpuBenchTextureFill(gl, durationMs, signal) {
     }
   `;
   const prog = buildProgram(gl, FULLSCREEN_VS, fs);
-  if (!prog) return null;
+  if (!prog) {
+    gl.deleteTexture(tex);
+    return null;
+  }
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -829,38 +1127,49 @@ async function gpuBenchTextureFill(gl, durationMs, signal) {
 
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-
-  const start = performance.now();
-  let passes = 0;
-  const pixels = gl.canvas.width * gl.canvas.height;
-  while (performance.now() - start < durationMs) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    for (let layer = 0; layer < 16; layer++) {
-      gl.uniform1f(uT, (passes + layer) * 0.015);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      passes++;
-    }
-    gl.finish();
-    await new Promise((r) => setTimeout(r, 0));
+  const { isMobile } = isMobileOrSafari();
+  const target = createOffscreenTarget(gl, isMobile ? 768 : 1024, isMobile ? 768 : 1024, false);
+  try {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      drawOne: (step) => {
+        for (let layer = 0; layer < 16; layer++) {
+          gl.uniform1f(uT, (step * 16 + layer) * 0.015);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      },
+    });
+    const gpix = (totalDraws * 16 * width * height / 1e9) / sec;
+    return { score: clampScore(gpix * 9200), value: Number(gpix.toFixed(2)), unit: "GPix/s" };
+  } finally {
+    gl.disable(gl.BLEND);
+    if (target) target.destroy();
+    gl.deleteTexture(tex);
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
   }
-  gl.disable(gl.BLEND);
-  const sec = Math.max(0.05, (performance.now() - start) / 1000);
-  const gpix = (passes * pixels / 1e9) / sec;
-  gl.deleteTexture(tex);
-  gl.deleteBuffer(buf);
-  gl.deleteProgram(prog);
-  return { score: clampScore(gpix * 9200), value: Number(gpix.toFixed(2)), unit: "GPix/s" };
 }
 
-async function gpuBenchWebGPUCompute(durationMs, signal) {
+async function gpuBenchWebGPUCompute(durationMs, signal, extreme = false) {
+  let device = null, storageBuf = null, readbackBuf = null;
   try {
     if (!navigator.gpu?.requestAdapter) return null;
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    const adapter = await withTimeout(
+      navigator.gpu.requestAdapter({ powerPreference: "high-performance" }),
+      4000,
+      "WebGPU adapter"
+    );
     if (!adapter) return null;
-    const device = await adapter.requestDevice();
+    device = await withTimeout(adapter.requestDevice(), 4000, "WebGPU device");
 
-    const COUNT = 262144; // 256K float32 elements
+    const { isMobile } = isMobileOrSafari();
+    const COUNT = extreme ? (isMobile ? 1048576 : 4194304) : (isMobile ? 262144 : 1048576);
+    const ITERS = extreme ? 256 : 128;
     const wgsl = `
       @group(0) @binding(0) var<storage, read_write> data: array<vec4<f32>>;
       @compute @workgroup_size(64)
@@ -870,23 +1179,24 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
         var v = data[idx];
         let a = vec4<f32>(1.000123, 0.999871, 1.000231, 0.999743);
         let b = vec4<f32>(0.00031, -0.00029, 0.00017, -0.00019);
-        for (var i = 0u; i < 128u; i = i + 1u) {
+        for (var i = 0u; i < ${ITERS}u; i = i + 1u) {
           v = fma(v, a, b);
           v = fma(v, vec4<f32>(0.99991), vec4<f32>(0.00011));
         }
         data[idx] = v;
       }
     `;
-    const storageBuf = device.createBuffer({
+    storageBuf = device.createBuffer({
       size: COUNT * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
-    const readbackBuf = device.createBuffer({
+    readbackBuf = device.createBuffer({
       size: 64,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const init = new Float32Array(COUNT);
-    for (let i = 0; i < COUNT; i++) init[i] = 1.0 + (i % 97) * 0.01;
+    for (let i = 0; i < COUNT; i += 17) init[i] = 1.0 + (i % 97) * 0.01;
+    init[0] = 1.25;
     device.queue.writeBuffer(storageBuf, 0, init);
 
     const pipeline = device.createComputePipeline({
@@ -899,88 +1209,335 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
     });
 
     const groups = Math.ceil((COUNT / 4) / 64);
-    const start = performance.now();
-    let dispatches = 0;
+    const targetBurstMs = isMobile ? 55 : 95;
+    let dispatchesPerBurst = extreme ? 16 : 8;
+    let totalDispatches = 0;
     let verifiedCompute = false;
+
+    const start = performance.now();
     while (performance.now() - start < durationMs) {
-      if (signal?.aborted) {
-        readbackBuf.destroy();
-        storageBuf.destroy();
-        device.destroy();
-        throw new DOMException("Aborted", "AbortError");
-      }
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      const b0 = performance.now();
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, bindGroup);
-      for (let k = 0; k < 8; k++) {
+      for (let k = 0; k < dispatchesPerBurst; k++) {
         pass.dispatchWorkgroups(groups);
-        dispatches++;
+        totalDispatches++;
       }
       pass.end();
-      // Force real GPU fence drain & anti-no-op verification via MAP_READ readback
       enc.copyBufferToBuffer(storageBuf, 0, readbackBuf, 0, 64);
       device.queue.submit([enc.finish()]);
-      await readbackBuf.mapAsync(GPUMapMode.READ);
+      await withTimeout(readbackBuf.mapAsync(GPUMapMode.READ), 6000, "WebGPU mapAsync");
       const sample = new Float32Array(readbackBuf.getMappedRange(0, 64));
       if (Number.isFinite(sample[0]) && Math.abs(sample[0] - init[0]) > 1e-4) {
         verifiedCompute = true;
       }
       readbackBuf.unmap();
+      const bMs = Math.max(0.5, performance.now() - b0);
+      dispatchesPerBurst = Math.max(2, Math.min(512, Math.round(dispatchesPerBurst * Math.max(0.5, Math.min(2.2, targetBurstMs / bMs)))));
     }
     const sec = Math.max(0.05, (performance.now() - start) / 1000);
-    // 262144 floats * 128 iters * 4 flops (2 FMAs) per dispatch
-    const gflops = (dispatches * COUNT * 128 * 4 / 1e9) / sec;
-    readbackBuf.destroy();
-    storageBuf.destroy();
-    device.destroy();
+    // COUNT floats * ITERS * 4 flops (2 FMAs) per dispatch
+    const gflops = (totalDispatches * COUNT * ITERS * 4 / 1e9) / sec;
     if (!verifiedCompute) return null;
-    return { score: clampScore(gflops * 36), value: Number(gflops.toFixed(1)), unit: "GFLOPS (WGSL)" };
+    const mult = extreme ? 28 : 36;
+    return {
+      score: clampScore(gflops * mult),
+      value: Number(gflops.toFixed(1)),
+      unit: extreme ? "GFLOPS (WGSL 极限)" : "GFLOPS (WGSL)",
+    };
   } catch (err) {
     if (err?.name === "AbortError") throw err;
     return null;
+  } finally {
+    try { readbackBuf?.destroy(); } catch {}
+    try { storageBuf?.destroy(); } catch {}
+    try { device?.destroy(); } catch {}
   }
 }
 
 async function gpuBenchPsoCompile(gl, signal) {
-  // Compiles 16 distinct complex fragment shaders to expose slow/broken Metal or SPIR-V/ir3 translators
+  // Compiles 16 distinct complex fragment shaders with a valid bound fullscreen quad VBO (iOS Safari safe!)
+  const prec = getFragPrecision(gl);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+
   const start = performance.now();
   let compiled = 0;
-  for (let i = 0; i < 16; i++) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const fs = `
-      precision highp float;
-      varying vec2 uv;
-      uniform float u_t;
-      float f${i}(vec3 p) {
-        vec3 q = sin(p * ${(1.3 + i * 0.17).toFixed(2)}) * cos(p.yzx * ${(1.7 + i * 0.13).toFixed(2)});
-        return dot(q, q) + length(p) - ${(0.6 + i * 0.03).toFixed(2)};
-      }
-      void main() {
-        vec3 p = vec3(uv * 2.0 - 1.0, u_t * 0.1 + ${(i * 0.11).toFixed(2)});
-        float acc = 0.0;
-        for (int k = 0; k < ${12 + (i % 5) * 2}; k++) {
-          acc += f${i}(p + vec3(float(k) * 0.07));
-          p = p.yzx * 0.91 + vec3(acc * 0.01);
+  try {
+    for (let i = 0; i < 16; i++) {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      if (gl.isContextLost()) break;
+      const fs = `
+        precision ${prec} float;
+        varying vec2 uv;
+        uniform float u_t;
+        float f${i}(vec3 p) {
+          vec3 q = sin(p * ${(1.3 + i * 0.17).toFixed(2)}) * cos(p.yzx * ${(1.7 + i * 0.13).toFixed(2)});
+          return dot(q, q) + length(p) - ${(0.6 + i * 0.03).toFixed(2)};
         }
-        gl_FragColor = vec4(fract(vec3(acc, acc * 0.5, acc * 0.25)), 1.0);
+        void main() {
+          vec3 p = vec3(uv * 2.0 - 1.0, u_t * 0.1 + ${(i * 0.11).toFixed(2)});
+          float acc = 0.0;
+          for (int k = 0; k < ${12 + (i % 5) * 2}; k++) {
+            acc += f${i}(p + vec3(float(k) * 0.07));
+            p = p.yzx * 0.91 + vec3(acc * 0.01);
+          }
+          gl_FragColor = vec4(fract(vec3(acc, acc * 0.5, acc * 0.25)), 1.0);
+        }
+      `;
+      const prog = buildProgram(gl, FULLSCREEN_VS, fs);
+      if (prog) {
+        gl.useProgram(prog);
+        const loc = gl.getAttribLocation(prog, "p");
+        if (loc >= 0) {
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        }
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gpuSync(gl);
+        gl.deleteProgram(prog);
+        compiled++;
       }
-    `;
-    const prog = buildProgram(gl, FULLSCREEN_VS, fs);
-    if (prog) {
-      gl.useProgram(prog);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.finish();
-      gl.deleteProgram(prog);
-      compiled++;
+      await fastYield();
     }
-    await new Promise((r) => setTimeout(r, 0));
+  } finally {
+    gl.deleteBuffer(vbo);
   }
   if (compiled === 0) return null;
   const avgMs = Math.max(0.5, (performance.now() - start) / compiled);
-  // Fast native Metal PSO compile (~2-8ms) scores ~10000+; slow broken translator (~80ms+) scores low!
   const score = clampScore(95000 / Math.max(avgMs, 1.0));
   return { score, value: Number(avgMs.toFixed(1)), unit: "ms/PSO" };
+}
+
+// ---- EXTREME GPU BURN-IN KERNELS (95-100% Real GPU Saturation) ----
+async function gpuBenchExtremeFp32Burn(gl, durationMs, signal) {
+  const prec = getFragPrecision(gl);
+  const fs = `
+    precision ${prec} float;
+    varying vec2 uv;
+    uniform float u_t;
+    void main() {
+      vec4 v = vec4(uv * 2.0 - 1.0, sin(u_t) * 0.5, cos(u_t) * 0.5);
+      vec4 k1 = vec4(1.0007, 0.9993, 1.0011, 0.9989);
+      vec4 k2 = vec4(0.0031, -0.0029, 0.0017, -0.0023);
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < 256; i++) {
+        v = v * k1 + k2;
+        v.xy = vec2(v.x * v.x - v.y * v.y, 2.0 * v.x * v.y) * 0.52 + vec2(-0.42, 0.27);
+        v.zw = vec2(sin(v.z + v.x), cos(v.w - v.y));
+        acc += abs(v.xyz) * 0.004;
+      }
+      gl_FragColor = vec4(fract(acc + vec3(0.1, 0.3, 0.6)), 1.0);
+    }
+  `;
+  const prog = buildProgram(gl, FULLSCREEN_VS, fs);
+  if (!prog) return null;
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uT = gl.getUniformLocation(prog, "u_t");
+
+  const { isMobile } = isMobileOrSafari();
+  const sz = isMobile ? 1024 : 2048;
+  const target = createOffscreenTarget(gl, sz, sz, false);
+  try {
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      maxBatch: 256,
+      drawOne: (f) => {
+        gl.uniform1f(uT, f * 0.03);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+    });
+    // ~24 FLOPs per iteration * 256 iters per pixel
+    const gflops = (totalDraws * width * height * 256 * 24 / 1e9) / sec;
+    return { score: clampScore(gflops * 42), value: Number(gflops.toFixed(1)), unit: "GFLOPS (2K Burn)" };
+  } finally {
+    if (target) target.destroy();
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
+  }
+}
+
+async function gpuBenchExtremeRaymarch(gl, durationMs, signal) {
+  const prec = getFragPrecision(gl);
+  const fs = `
+    precision ${prec} float;
+    varying vec2 uv;
+    uniform float u_t;
+    float sdTorus(vec3 p, vec2 t) { vec2 q = vec2(length(p.xz) - t.x, p.y); return length(q) - t.y; }
+    float sdBox(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
+    float map(vec3 p) {
+      float c = cos(u_t), s = sin(u_t);
+      vec3 q = p;
+      q.xz = mat2(c, -s, s, c) * q.xz;
+      q.xy = mat2(cos(u_t*0.7), -sin(u_t*0.7), sin(u_t*0.7), cos(u_t*0.7)) * q.xy;
+      float d1 = sdTorus(q, vec2(0.85, 0.25));
+      float d2 = sdBox(q - vec3(sin(u_t*1.5)*0.4, 0.0, 0.0), vec3(0.28));
+      float d3 = length(p - vec3(cos(u_t*2.1)*0.7, sin(u_t*1.7)*0.4, 0.2)) - 0.34;
+      float d4 = p.y + 1.35;
+      return min(min(min(d1, d2), d3), d4);
+    }
+    vec3 calcNormal(vec3 p) {
+      vec2 e = vec2(0.0015, -0.0015);
+      return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx));
+    }
+    float softShadow(vec3 ro, vec3 rd) {
+      float res = 1.0, t = 0.04;
+      for (int i = 0; i < 24; i++) {
+        float h = map(ro + rd * t);
+        res = min(res, 8.0 * h / t);
+        t += clamp(h, 0.02, 0.3);
+        if (res < 0.01 || t > 6.0) break;
+      }
+      return clamp(res, 0.0, 1.0);
+    }
+    void main() {
+      vec2 p = (uv - 0.5) * vec2(1.6, 1.0);
+      vec3 ro = vec3(0.0, 0.2, 2.8);
+      vec3 rd = normalize(vec3(p, -1.45));
+      float t = 0.0;
+      for (int i = 0; i < 112; i++) {
+        float h = map(ro + rd * t);
+        if (h < 0.001 || t > 14.0) break;
+        t += h;
+      }
+      vec3 col = mix(vec3(0.06, 0.08, 0.12), vec3(0.14, 0.19, 0.27), uv.y);
+      if (t < 14.0) {
+        vec3 pos = ro + rd * t;
+        vec3 n = calcNormal(pos);
+        vec3 l = normalize(vec3(0.6, 0.9, 0.55));
+        float sh = softShadow(pos + n * 0.005, l);
+        float ao = clamp(map(pos + n * 0.15) * 5.0, 0.2, 1.0);
+        float diff = max(dot(n, l), 0.0) * sh;
+        float spec = pow(max(dot(reflect(-l, n), -rd), 0.0), 48.0) * sh;
+        col = (vec3(0.12, 0.42, 0.85) * diff + vec3(0.95, 0.96, 1.0) * spec + vec3(0.12, 0.16, 0.24)) * ao;
+      }
+      gl_FragColor = vec4(pow(col, vec3(0.85)), 1.0);
+    }
+  `;
+  const prog = buildProgram(gl, FULLSCREEN_VS, fs);
+  if (!prog) return null;
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uT = gl.getUniformLocation(prog, "u_t");
+
+  const { isMobile } = isMobileOrSafari();
+  const target = createOffscreenTarget(gl, isMobile ? 896 : 1536, isMobile ? 640 : 1024, false);
+  try {
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      maxBatch: 96,
+      drawOne: (f) => {
+        gl.uniform1f(uT, f * 0.04);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+    });
+    const normFps = (totalDraws / sec) * ((width * height) / (1024 * 640));
+    return { score: clampScore(normFps * 140), value: Number(normFps.toFixed(1)), unit: "FPS (RT/AO)" };
+  } finally {
+    if (target) target.destroy();
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
+  }
+}
+
+async function gpuBenchExtremeVramOverdraw(gl, durationMs, signal) {
+  const TEX = 1024;
+  const data = new Uint8Array(TEX * TEX * 4);
+  for (let y = 0; y < TEX; y++) {
+    for (let x = 0; x < TEX; x++) {
+      const i = (y * TEX + x) * 4;
+      data[i] = (x ^ y) & 255;
+      data[i + 1] = ((x * 5 + y * 3) & 255);
+      data[i + 2] = ((x + y * 7) & 255);
+      data[i + 3] = 80;
+    }
+  }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TEX, TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  const fs = `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D u_tex;
+    uniform float u_t;
+    void main() {
+      vec2 a = fract(uv * 3.0 + vec2(u_t, -u_t * 0.7));
+      vec2 b = fract(uv * 5.0 + vec2(-u_t * 0.6, u_t * 1.1));
+      vec2 c = fract(uv * 7.0 + vec2(u_t * 0.4, u_t * 0.9));
+      vec4 s = (texture2D(u_tex, a) + texture2D(u_tex, b) + texture2D(u_tex, c)) * 0.3333;
+      gl_FragColor = vec4(s.rgb * vec3(0.4, 0.75, 1.0), 0.25);
+    }
+  `;
+  const prog = buildProgram(gl, FULLSCREEN_VS, fs);
+  if (!prog) {
+    gl.deleteTexture(tex);
+    return null;
+  }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uT = gl.getUniformLocation(prog, "u_t");
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const { isMobile } = isMobileOrSafari();
+  const sz = isMobile ? 1024 : 1536;
+  const target = createOffscreenTarget(gl, sz, sz, false);
+  try {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const { totalDraws, sec, width, height } = await runAdaptiveGpuLoop({
+      gl,
+      target,
+      durationMs,
+      signal,
+      maxBatch: 48,
+      drawOne: (step) => {
+        for (let layer = 0; layer < 48; layer++) {
+          gl.uniform1f(uT, (step * 48 + layer) * 0.012);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+      },
+    });
+    const gpix = (totalDraws * 48 * width * height / 1e9) / sec;
+    return { score: clampScore(gpix * 1450), value: Number(gpix.toFixed(1)), unit: "GPix/s (64L)" };
+  } finally {
+    gl.disable(gl.BLEND);
+    if (target) target.destroy();
+    gl.deleteTexture(tex);
+    gl.deleteBuffer(buf);
+    gl.deleteProgram(prog);
+  }
 }
 
 async function benchVsyncCompositor(signal, previewContainer) {
@@ -1005,12 +1562,27 @@ async function benchVsyncCompositor(signal, previewContainer) {
   try {
     const deltas = [];
     let last = performance.now();
+    const vsStart = last;
     await new Promise((resolve, reject) => {
       let frame = 0;
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(safetyTimer);
+          resolve();
+        }
+      };
+      const safetyTimer = setTimeout(done, 6000);
       const w = host.clientWidth || 300;
       const h = host.clientHeight || 190;
       function tick(now) {
-        if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+        if (settled) return;
+        if (signal?.aborted) {
+          settled = true;
+          clearTimeout(safetyTimer);
+          return reject(new DOMException("Aborted", "AbortError"));
+        }
         const dt = now - last;
         last = now;
         if (frame > 8 && dt > 0 && dt < 200) deltas.push(dt);
@@ -1022,7 +1594,7 @@ async function benchVsyncCompositor(signal, previewContainer) {
           layers[i].style.opacity = String(0.28 + 0.65 * Math.abs(Math.sin(ang)));
         }
         frame++;
-        if (frame >= 240) return resolve();
+        if (frame >= 240 || now - vsStart >= 5500) return done();
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
@@ -1162,7 +1734,7 @@ export function computeLocalAdaptation({ scores, diagnostics, capabilities, gpuN
   const gpuLow = (gpuName || "").toLowerCase();
   const isSw = gpuBackend === "Software" || /swiftshader|llvmpipe|software|basic render|warp/i.test(gpuLow);
 
-  if (!scores.gpu || gpuBackend === "None") {
+  if (!(scores.gpu || scores.gpu_extreme) || gpuBackend === "None") {
     checks.metal = "missing";
   } else if (isSw) {
     checks.metal = "degraded";
@@ -1181,6 +1753,10 @@ export function computeLocalAdaptation({ scores, diagnostics, capabilities, gpuN
     const ratio = scores.cpu_multi / Math.max(scores.cpu_single, 1);
     const stab = diagnostics?.thermalStabilityPct;
     if (ratio < 1.35 || (stab && stab < 75)) { checks.smp = "degraded"; pts += 12; }
+    else { checks.smp = "ok"; pts += 20; }
+  } else if (scores.cpu_extreme) {
+    const stab = diagnostics?.thermalStabilityPct;
+    if (stab && stab < 75) { checks.smp = "degraded"; pts += 14; }
     else { checks.smp = "ok"; pts += 20; }
   } else {
     checks.smp = "ok";
@@ -1305,25 +1881,58 @@ export async function executeBenchmark(mode, opts) {
   }
   if (mode === "overall" || mode === "gpu") {
     plan.push(
-      { cat: "gpu", key: "gpu_pso_compile", zh: "Metal 管线 · 16 组着色器 PSO 编译延迟", en: "Metal/GL · 16-Shader PSO Compile Latency" },
-      { cat: "gpu", key: "gpu_shader_fp32", zh: "Metal / GPU · FP32 复杂着色器算力", en: "GPU · FP32 Fractal Shader ALU" },
-      { cat: "gpu", key: "gpu_raymarch_3d", zh: "Metal / GPU · 3D 光线步进实时光照", en: "GPU · 3D SDF Raymarching Scene" },
-      { cat: "gpu", key: "gpu_geometry_tris", zh: "Metal / GPU · 15 万三角形 3D 网格", en: "GPU · 150K Triangle 3D Mesh" },
-      { cat: "gpu", key: "gpu_texture_fill", zh: "Metal / GPU · 多层纹理填充率", en: "GPU · Texture Overdraw Fillrate" },
-      { cat: "gpu", key: "apple_vsync_compositor", zh: "Apple 合成 · CoreAnimation / VSync 帧稳压测", en: "Compositor · VSync Frame Pacing & Jitter" },
+      { cat: "gpu", key: "gpu_pso_compile", zh: "GPU 管线 · 16 组通用 / Metal 着色器编译延迟", en: "GPU/Metal · 16-Shader PSO Compile Latency" },
+      { cat: "gpu", key: "gpu_shader_fp32", zh: "GPU 通用 · 1K 高载 FP32 复杂着色器算力", en: "GPU · 1K FP32 Fractal Shader ALU" },
+      { cat: "gpu", key: "gpu_raymarch_3d", zh: "GPU 通用 · 3D 光线步进实时光照", en: "GPU · 3D SDF Raymarching Scene" },
+      { cat: "gpu", key: "gpu_geometry_tris", zh: "GPU 通用 · 15 万三角形 3D 网格光栅化", en: "GPU · 150K Triangle 3D Mesh" },
+      { cat: "gpu", key: "gpu_texture_fill", zh: "GPU 通用 · 1K 多层纹理填充率", en: "GPU · 1K Texture Overdraw Fillrate" },
+      { cat: "gpu", key: "apple_vsync_compositor", zh: "系统合成 · VSync / CoreAnimation 帧稳压测", en: "Compositor · VSync Frame Pacing & Jitter" },
     );
     if (hasWebGPU) {
-      plan.push({ cat: "gpu", key: "gpu_webgpu_compute", zh: "Metal / WebGPU · WGSL Compute 矩阵", en: "WebGPU · WGSL Compute Kernel" });
+      plan.push({ cat: "gpu", key: "gpu_webgpu_compute", zh: "WebGPU 通用计算 · WGSL / Metal / D3D12 / Vulkan", en: "WebGPU Compute · WGSL / Metal / D3D12 / Vulkan" });
+    }
+  }
+  if (mode === "extreme") {
+    plan.push(
+      { cat: "extreme_cpu", key: "extreme_cpu_fp64", zh: `CPU 极限 · 128×128 FP64 满载矩阵 (${workers}T)`, en: `CPU Extreme · 128×128 FP64 FPU Burn (${workers}T)` },
+      { cat: "extreme_cpu", key: "extreme_cpu_wasm_crypto", zh: `CPU 极限 · 全核 WASM + AES/SHA 极限并发 (${workers}T)`, en: `CPU Extreme · All-Core WASM + Crypto (${workers}T)` },
+      { cat: "extreme_cpu", key: "extreme_cpu_torture", zh: `CPU 极限 · 5 波 10 秒满载烤机与稳态 (${workers}T)`, en: `CPU Extreme · 5-Wave 10s Thermal Torture (${workers}T)` },
+      { cat: "extreme_gpu", key: "extreme_gpu_fp32_burn", zh: "显卡极限 · 2K 高负载 FP32 满载烤机 (256-Iter)", en: "GPU Extreme · 2K FP32 Shader Burn-In (256-Iter)" },
+      { cat: "extreme_gpu", key: "extreme_gpu_raymarch", zh: "显卡极限 · 112 步 3D 光追软阴影 + AO 满载", en: "GPU Extreme · 112-Step 3D Raymarching + Soft Shadows" },
+      { cat: "extreme_gpu", key: "extreme_gpu_vram_overdraw", zh: "显卡极限 · 48 层 1.5K 纹理填充与显存带宽", en: "GPU Extreme · 48-Layer Texture Overdraw & VRAM BW" },
+    );
+    if (hasWebGPU) {
+      plan.push({ cat: "extreme_gpu", key: "extreme_gpu_webgpu_tflops", zh: "显卡极限 · WebGPU 16MB 矩阵极限算力", en: "GPU Extreme · WebGPU 16MB Compute TFLOPS" });
     }
   }
 
-  const scores = { cpu_single: null, cpu_multi: null, memory: null, gpu: null, overall: null, subtests: {} };
-  const bucket = { cpu_single: [], cpu_multi: [], memory: [], gpu: [] };
+  const scores = {
+    cpu_single: null,
+    cpu_multi: null,
+    memory: null,
+    gpu: null,
+    extreme: null,
+    cpu_extreme: null,
+    gpu_extreme: null,
+    overall: null,
+    subtests: {},
+  };
+  const bucket = { cpu_single: [], cpu_multi: [], memory: [], gpu: [], extreme_cpu: [], extreme_gpu: [] };
   const completedFeed = [];
   const diagnostics = { cacheStaircase: null, thermalStabilityPct: null, schedulerBalancePct: null, sustainedWaves: [], workers };
 
   let gl = null;
   let glCanvas = null;
+
+  const ensureGL = async () => {
+    if (gl && !gl.isContextLost()) return gl;
+    await rafYield();
+    glCanvas = (getGpuCanvas && getGpuCanvas()) || document.createElement("canvas");
+    if (glCanvas.width < 64) glCanvas.width = 640;
+    if (glCanvas.height < 64) glCanvas.height = 400;
+    gl = createGL(glCanvas);
+    return gl;
+  };
 
   const report = (idx, step, pctOverride, extra = {}) => {
     const pct = pctOverride !== undefined ? pctOverride : Math.min(99, Math.max(2, Math.round((idx / plan.length) * 100)));
@@ -1334,7 +1943,7 @@ export async function executeBenchmark(mode, opts) {
       stepKey: step.key,
       stepZh: extra.stepZh || step.zh,
       stepEn: extra.stepEn || step.en,
-      isGpuLive: step.cat === "gpu" && step.key !== "gpu_webgpu_compute",
+      isGpuLive: (step.cat === "gpu" || step.cat === "extreme_gpu") && !["gpu_webgpu_compute", "extreme_gpu_webgpu_tflops"].includes(step.key),
       pct,
       scores: { ...scores },
       feed: [...completedFeed],
@@ -1446,29 +2055,74 @@ export async function executeBenchmark(mode, opts) {
         metric = await benchAudioDsp(signal);
       }
 
-      // ---- GPU & COMPOSITOR (3.4–4.0s sustained each + 240-frame VSync) ----
+      // ---- GPU & COMPOSITOR (3.4–4.0s adaptive high-load each + iOS Safari context-loss recovery) ----
       else if (step.cat === "gpu") {
         if (step.key === "gpu_webgpu_compute") {
-          metric = await gpuBenchWebGPUCompute(3600, signal);
+          metric = await gpuBenchWebGPUCompute(3600, signal, false);
         } else if (step.key === "apple_vsync_compositor") {
           const previewWrap = getGpuCanvas ? getGpuCanvas()?.parentElement : null;
           const vs = await benchVsyncCompositor(signal, previewWrap);
           diagnostics.vsync = { avgFps: vs.avgFps, low1Fps: vs.low1Fps, jitterMs: vs.jitterMs };
           metric = { score: vs.score, value: vs.value, unit: vs.unit };
         } else {
-          if (!gl) {
-            await new Promise((r) => setTimeout(r, 30));
-            glCanvas = (getGpuCanvas && getGpuCanvas()) || document.createElement("canvas");
-            glCanvas.width = 640;
-            glCanvas.height = 400;
-            gl = createGL(glCanvas);
+          const activeGl = await ensureGL();
+          if (activeGl) {
+            if (step.key === "gpu_pso_compile") metric = await gpuBenchPsoCompile(activeGl, signal);
+            else if (step.key === "gpu_shader_fp32") metric = await gpuBenchFractalAlu(activeGl, 3600, signal);
+            else if (step.key === "gpu_raymarch_3d") metric = await gpuBenchRaymarch3D(activeGl, 4000, signal);
+            else if (step.key === "gpu_geometry_tris") metric = await gpuBenchGeometryTris(activeGl, 3600, signal);
+            else if (step.key === "gpu_texture_fill") metric = await gpuBenchTextureFill(activeGl, 3400, signal);
           }
-          if (gl) {
-            if (step.key === "gpu_pso_compile") metric = await gpuBenchPsoCompile(gl, signal);
-            else if (step.key === "gpu_shader_fp32") metric = await gpuBenchFractalAlu(gl, 3600, signal);
-            else if (step.key === "gpu_raymarch_3d") metric = await gpuBenchRaymarch3D(gl, 4000, signal);
-            else if (step.key === "gpu_geometry_tris") metric = await gpuBenchGeometryTris(gl, 3600, signal);
-            else if (step.key === "gpu_texture_fill") metric = await gpuBenchTextureFill(gl, 3400, signal);
+        }
+      }
+
+      // ---- EXTREME MODE (100% CPU Extreme + 95-100% GPU Extreme Burn-In) ----
+      else if (step.cat === "extreme_cpu") {
+        if (step.key === "extreme_cpu_fp64") {
+          const rs = await runParallelWorkers("extreme_fp64", workers, 7000, signal);
+          const total = rs.reduce((s, r) => s + r.gflops, 0);
+          metric = { score: clampScore(total * 640), value: Number(total.toFixed(2)), unit: `GFLOPS (${workers}T)` };
+        } else if (step.key === "extreme_cpu_wasm_crypto") {
+          const rs = await runParallelWorkers("extreme_wasm_crypto", workers, 7000, signal);
+          const total = rs.reduce((s, r) => s + r.gops, 0);
+          metric = { score: clampScore(total * 260), value: Number(total.toFixed(2)), unit: `GOPS (${workers}T)` };
+        } else if (step.key === "extreme_cpu_torture") {
+          const WAVES = 5;
+          const waveTotals = [];
+          const balanceRatios = [];
+          for (let w = 0; w < WAVES; w++) {
+            const fracPct = Math.min(99, Math.round(((i + w / WAVES) / plan.length) * 100));
+            report(i, step, fracPct, {
+              stepZh: `CPU 极限烤机 · 第 ${w + 1}/${WAVES} 波全核满载 (${workers}T)`,
+              stepEn: `CPU Extreme Torture · Wave ${w + 1}/${WAVES} (${workers}T)`,
+            });
+            const wr = await runParallelWorkers("extreme_fp64", workers, 2000, signal);
+            const vals = wr.map((r) => r.gflops).sort((a, b) => a - b);
+            const total = vals.reduce((s, v) => s + v, 0);
+            waveTotals.push(Number(total.toFixed(2)));
+            const med = vals[Math.floor(vals.length / 2)] || 0.001;
+            const top = vals[vals.length - 1] || 0.001;
+            balanceRatios.push(Math.min(1, med / top));
+            diagnostics.sustainedWaves = [...waveTotals];
+          }
+          const avg = waveTotals.reduce((s, v) => s + v, 0) / waveTotals.length;
+          const peakEarly = Math.max(waveTotals[0], waveTotals[1] || waveTotals[0], 0.001);
+          const tailLate = Math.min(waveTotals[waveTotals.length - 1], waveTotals[waveTotals.length - 2] || waveTotals[waveTotals.length - 1]);
+          const stability = Math.min(100, Math.round((tailLate / peakEarly) * 100));
+          const balancePct = Math.min(100, Math.round((balanceRatios.reduce((s, v) => s + v, 0) / balanceRatios.length) * 100));
+          diagnostics.thermalStabilityPct = stability;
+          diagnostics.schedulerBalancePct = balancePct;
+          metric = { score: clampScore(avg * 680), value: stability, unit: `% (${avg.toFixed(1)} GF)` };
+        }
+      } else if (step.cat === "extreme_gpu") {
+        if (step.key === "extreme_gpu_webgpu_tflops") {
+          metric = await gpuBenchWebGPUCompute(6000, signal, true);
+        } else {
+          const activeGl = await ensureGL();
+          if (activeGl) {
+            if (step.key === "extreme_gpu_fp32_burn") metric = await gpuBenchExtremeFp32Burn(activeGl, 7500, signal);
+            else if (step.key === "extreme_gpu_raymarch") metric = await gpuBenchExtremeRaymarch(activeGl, 7500, signal);
+            else if (step.key === "extreme_gpu_vram_overdraw") metric = await gpuBenchExtremeVramOverdraw(activeGl, 6000, signal);
           }
         }
       }
@@ -1478,7 +2132,18 @@ export async function executeBenchmark(mode, opts) {
         // Keep storage/audio/vsync in subtests; only fold core hardware metrics into category score
         if (!["apple_storage_io", "apple_audio_dsp", "apple_vsync_compositor"].includes(step.key)) {
           bucket[step.cat].push(metric.score);
-          scores[step.cat] = geoMean(bucket[step.cat]);
+          if (step.cat === "extreme_cpu") {
+            scores.cpu_extreme = geoMean(bucket.extreme_cpu);
+          } else if (step.cat === "extreme_gpu") {
+            scores.gpu_extreme = geoMean(bucket.extreme_gpu);
+          } else {
+            scores[step.cat] = geoMean(bucket[step.cat]);
+          }
+          if (scores.cpu_extreme && scores.gpu_extreme) {
+            scores.extreme = geoMean([scores.cpu_extreme, scores.gpu_extreme]);
+          } else if (scores.cpu_extreme || scores.gpu_extreme) {
+            scores.extreme = scores.cpu_extreme || scores.gpu_extreme;
+          }
         }
         completedFeed.unshift({
           key: step.key,

@@ -34,7 +34,7 @@ class Settings:
     session_secret: str = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
     session_cookie_name: str = "uxb_session"
     session_ttl_seconds: int = 30 * 24 * 3600
-    bench_version: str = "v2.2"
+    bench_version: str = "v2.3"
 
     soc_db_dir: Path = ROOT_DIR / "soc-db"
     frontend_dir: Path = ROOT_DIR / "frontend"

@@ -16,10 +16,13 @@ const TEXT = {
     editDevice: "修正机型",
     saveDevice: "确认",
     modeOverall: "综合跑分",
+    modeExtreme: "极限性能",
     modeSingle: "CPU 单核",
     modeMulti: "CPU 多核",
     modeMemory: "内存与缓存",
     modeGpu: "GPU 图形",
+    modeExtremeCpu: "CPU 极限",
+    modeExtremeGpu: "显卡极限",
     startBtn: "开始跑分",
     ghLoginStart: "使用 GitHub 登录后开始跑分",
     ghLoginBtn: "GitHub 登录",
@@ -32,11 +35,12 @@ const TEXT = {
     publishing: "正在上传…",
     published: "已发布到排行榜！",
     hintByMode: {
-      overall: "完整 25–26 项深度调度压测（每项 3–4 秒 + 5 波 12.5 秒全核稳态 · CPU / 缓存 / 存储 / 音频 / Metal / VSync）· 约 100 秒",
+      overall: "完整 25–26 项深度压测（每项 3–4 秒 + 5 波 12.5 秒全核稳态 · 通用 GPU + Metal + WebGPU 高载）· 约 100 秒",
+      extreme: "极限性能压榨模式：CPU 极限（128×128 FP64 / 全核 WASM+加密 / 5 波烤机）+ 显卡极限（2K FP32 满载 / 112 步光追软阴影 / 48 层显存带宽 / WebGPU 16MB 算力 · 通用 + Metal）· 约 50 秒",
       cpu_single: "7 项单核深度测试（每项 3 秒，检验大小核调度锁核与峰值持续睿频）· 约 22 秒",
       cpu_multi: "5 项全核与调度压测（每项 3.6 秒 + 5 波 12.5 秒持续稳态与核间均衡度）· 约 28 秒",
       memory: "7 项内存与 I/O 深度测试（每项 3 秒+ · 4 级缓存阶梯 / 多核带宽 / 64M 存储 / 音频 DSP）· 约 22 秒",
-      gpu: "6–7 项 Metal 与合成深度压测（16 组 PSO / 4 秒 3D 光线步进 / 240 帧 VSync 稳态 / WebGPU）· 约 26 秒",
+      gpu: "6–7 项通用 GPU + Metal 高载压测（1K 自适应满载 FBO / 16 组 PSO / 3D 光线步进 / 240 帧 VSync / WebGPU）· 约 26 秒",
     },
     allOs: "全部",
     searchPlaceholder: "搜索机型、SoC 或提交者…",
@@ -71,10 +75,13 @@ const TEXT = {
     editDevice: "Edit Device",
     saveDevice: "Apply",
     modeOverall: "Overall",
+    modeExtreme: "Extreme",
     modeSingle: "CPU Single",
     modeMulti: "CPU Multi",
     modeMemory: "Memory",
     modeGpu: "GPU",
+    modeExtremeCpu: "CPU Extreme",
+    modeExtremeGpu: "GPU Extreme",
     startBtn: "Start Benchmark",
     ghLoginStart: "Sign in with GitHub to Benchmark",
     ghLoginBtn: "GitHub Login",
@@ -87,11 +94,12 @@ const TEXT = {
     publishing: "Publishing…",
     published: "Published to Leaderboard!",
     hintByMode: {
-      overall: "Full 25–26 sustained scheduler workloads (3–4s each + 5-wave 12.5s thermal stress) · ~100s",
+      overall: "Full 25–26 sustained workloads (3–4s each + 5-wave 12.5s stress · Universal GPU + Metal + WebGPU) · ~100s",
+      extreme: "Extreme Burn-In: CPU Extreme (128×128 FP64 / WASM+Crypto / 5-Wave Torture) + GPU Extreme (2K FP32 Burn / 112-Step RT+AO / 48-Layer VRAM / WebGPU 16MB Compute) · ~50s",
       cpu_single: "7 Single-Core sustained tests (3s each · prime-core scheduler pinning & boost sustain) · ~22s",
       cpu_multi: "5 Multi-Core & scheduler tests (3.6s each + 5-wave 12.5s sustained stability & balance) · ~28s",
       memory: "7 Memory, Cache & I/O tests (3s+ each · L1-L2-L3-DRAM staircase / Multi-BW / 64M Storage / Audio) · ~22s",
-      gpu: "6–7 Sustained GPU & Metal tests (16-Shader PSO / 4s 3D SDF / 240-Frame VSync / WebGPU) · ~26s",
+      gpu: "6–7 Universal GPU + Metal sustained tests (1K Adaptive FBO / 16-Shader PSO / 3D SDF / 240-Frame VSync / WebGPU) · ~26s",
     },
     allOs: "All",
     searchPlaceholder: "Search device, SoC, or submitter…",
@@ -122,6 +130,7 @@ const TEXT = {
 
 const MODES = [
   { id: "overall", key: "modeOverall", accent: "#0a58ca", grad: "#141413" },
+  { id: "extreme", key: "modeExtreme", accent: "#c2410c", grad: "#141413" },
   { id: "cpu_single", key: "modeSingle", accent: "#0a58ca", grad: "#141413" },
   { id: "cpu_multi", key: "modeMulti", accent: "#0a58ca", grad: "#141413" },
   { id: "memory", key: "modeMemory", accent: "#0a58ca", grad: "#141413" },
@@ -146,15 +155,22 @@ const SUBTEST_LABELS = {
   mem_stream_triad: "Mem · STREAM Triad",
   mem_cache_staircase: "Cache · 32M DRAM Latency",
   mem_multi_bw: "Mem · Multi-Thread Aggregate",
-  apple_storage_io: "Apple IO · Persistent OPFS/APFS",
-  apple_audio_dsp: "Apple Audio · 48kHz CoreAudio/DSP",
-  gpu_pso_compile: "Metal · Shader PSO Compile",
-  gpu_shader_fp32: "Metal/GPU · FP32 Fractal Shader",
-  gpu_raymarch_3d: "Metal/GPU · 3D SDF Raymarching",
-  gpu_geometry_tris: "Metal/GPU · 150K Triangle 3D Mesh",
-  gpu_texture_fill: "Metal/GPU · Texture Fillrate",
-  apple_vsync_compositor: "Apple · CoreAnimation VSync Pacing",
-  gpu_webgpu_compute: "Metal/WebGPU · WGSL Compute",
+  apple_storage_io: "Storage · Persistent OPFS/Disk",
+  apple_audio_dsp: "Audio · 48kHz Multi-Voice DSP",
+  gpu_pso_compile: "GPU · 16-Shader PSO Compile",
+  gpu_shader_fp32: "GPU · 1K FP32 Fractal Shader",
+  gpu_raymarch_3d: "GPU · 3D SDF Raymarching",
+  gpu_geometry_tris: "GPU · 150K Triangle 3D Mesh",
+  gpu_texture_fill: "GPU · 1K Texture Fillrate",
+  apple_vsync_compositor: "Compositor · VSync Frame Pacing",
+  gpu_webgpu_compute: "WebGPU · WGSL Compute (Universal/Metal)",
+  extreme_cpu_fp64: "CPU 极限 · 128×128 FP64 满载矩阵",
+  extreme_cpu_wasm_crypto: "CPU 极限 · 全核 WASM + AES/SHA",
+  extreme_cpu_torture: "CPU 极限 · 5 波满载烤机稳态",
+  extreme_gpu_fp32_burn: "显卡极限 · 2K FP32 满载烤机",
+  extreme_gpu_raymarch: "显卡极限 · 112 步光追软阴影 + AO",
+  extreme_gpu_vram_overdraw: "显卡极限 · 48 层纹理与显存带宽",
+  extreme_gpu_webgpu_tflops: "显卡极限 · WebGPU 16MB 算力",
   // Legacy demo keys
   cpu_int_single: "CPU Integer (1T)",
   cpu_fp_single: "CPU Float / Matrix (1T)",
@@ -488,7 +504,17 @@ function renderStudioBody() {
   if (state.phase === "running") {
     const r = 30;
     const circ = 2 * Math.PI * r;
-    const stages = state.selectedMode === "overall" ? ["cpu_single", "cpu_multi", "memory", "gpu"] : [state.selectedMode];
+    const stages = state.selectedMode === "overall"
+      ? ["cpu_single", "cpu_multi", "memory", "gpu"]
+      : state.selectedMode === "extreme"
+        ? ["extreme_cpu", "extreme_gpu"]
+        : [state.selectedMode];
+    const stageLabel = (st) => {
+      if (st === "extreme_cpu") return L("modeExtremeCpu");
+      if (st === "extreme_gpu") return L("modeExtremeGpu");
+      const mm = MODES.find((m) => m.id === st);
+      return mm ? L(mm.key) : st;
+    };
 
     return `
       <div class="progress-stage">
@@ -521,14 +547,13 @@ function renderStudioBody() {
 
         <div class="stage-pills" id="stage-pills">
           ${stages
-            .map((st) => {
-              const modeMeta = MODES.find((m) => m.id === st);
-              return `
+            .map(
+              (st) => `
                 <div class="stage-pill" data-stage-pill="${st}">
-                  <span>${L(modeMeta.key)}</span>
+                  <span>${stageLabel(st)}</span>
                   <strong class="num" data-stage-val="${st}">—</strong>
-                </div>`;
-            })
+                </div>`
+            )
             .join("")}
         </div>
 
@@ -563,12 +588,26 @@ function renderStudioBody() {
       diag.schedulerBalancePct ? `${state.lang === "zh" ? "均衡" : "Bal"} ${diag.schedulerBalancePct}%` : "",
     ].filter(Boolean).join(" · ");
 
-    const axisCards = [
-      { id: "cpu_single", label: L("modeSingle"), val: sc.cpu_single },
-      { id: "cpu_multi", label: L("modeMulti"), val: sc.cpu_multi, sub: multiSub },
-      { id: "memory", label: L("modeMemory"), val: sc.memory, sub: sc.subtests?.mem_seq_read ? `Read ${sc.subtests.mem_seq_read.value} GB/s` : "" },
-      { id: "gpu", label: L("modeGpu"), val: sc.gpu, sub: sc.subtests?.gpu_raymarch_3d ? `3D ${sc.subtests.gpu_raymarch_3d.value} FPS` : "" },
-    ].filter((c) => c.val !== null && c.val !== undefined);
+    const axisCards = state.selectedMode === "extreme"
+      ? [
+          { id: "cpu_extreme", label: L("modeExtremeCpu"), val: sc.cpu_extreme, sub: multiSub },
+          {
+            id: "gpu_extreme",
+            label: L("modeExtremeGpu"),
+            val: sc.gpu_extreme,
+            sub: sc.subtests?.extreme_gpu_fp32_burn
+              ? `2K Burn ${sc.subtests.extreme_gpu_fp32_burn.value} GFLOPS`
+              : sc.subtests?.extreme_gpu_webgpu_tflops
+                ? `WGSL ${sc.subtests.extreme_gpu_webgpu_tflops.value} GFLOPS`
+                : "",
+          },
+        ].filter((c) => c.val !== null && c.val !== undefined)
+      : [
+          { id: "cpu_single", label: L("modeSingle"), val: sc.cpu_single },
+          { id: "cpu_multi", label: L("modeMulti"), val: sc.cpu_multi, sub: multiSub },
+          { id: "memory", label: L("modeMemory"), val: sc.memory, sub: sc.subtests?.mem_seq_read ? `Read ${sc.subtests.mem_seq_read.value} GB/s` : "" },
+          { id: "gpu", label: L("modeGpu"), val: sc.gpu, sub: sc.subtests?.gpu_raymarch_3d ? `3D ${sc.subtests.gpu_raymarch_3d.value} FPS` : "" },
+        ].filter((c) => c.val !== null && c.val !== undefined);
 
     const cs = diag.cacheStaircase;
     const adapt = state.lastAdaptation;
@@ -896,8 +935,12 @@ function updateLiveProgressUI(prog) {
   if (cntEl) cntEl.textContent = `${Math.min(prog.stepIndex, prog.stepTotal)}/${prog.stepTotal}`;
   if (titleEl) titleEl.textContent = state.lang === "zh" ? prog.stepZh : prog.stepEn;
   if (kickerEl) {
-    const m = MODES.find((x) => x.id === prog.stage);
-    kickerEl.textContent = m ? L(m.key) : "";
+    if (prog.stage === "extreme_cpu") kickerEl.textContent = L("modeExtremeCpu");
+    else if (prog.stage === "extreme_gpu") kickerEl.textContent = L("modeExtremeGpu");
+    else {
+      const m = MODES.find((x) => x.id === prog.stage);
+      kickerEl.textContent = m ? L(m.key) : "";
+    }
   }
 
   if (waveSlot && prog.diagnostics?.sustainedWaves?.length) {
@@ -916,7 +959,7 @@ function updateLiveProgressUI(prog) {
 
   document.querySelectorAll("[data-stage-pill]").forEach((pill) => {
     const st = pill.dataset.stagePill;
-    const val = prog.scores[st];
+    const val = st === "extreme_cpu" ? prog.scores.cpu_extreme : st === "extreme_gpu" ? prog.scores.gpu_extreme : prog.scores[st];
     const valEl = pill.querySelector("[data-stage-val]");
     const isCur = prog.stage === st;
     const hasVal = val !== null && val !== undefined;
@@ -974,6 +1017,7 @@ function renderLeaderboardRows() {
   const metricKey = tabMeta.id;
   const maxVal = Math.max(1, (data.max_scores && data.max_scores[metricKey]) || 1);
 
+  const isExtremeBoard = metricKey === "extreme";
   return `
     <table class="lb-table">
       <thead>
@@ -981,10 +1025,11 @@ function renderLeaderboardRows() {
           <th style="width:62px">${L("colRank")}</th>
           <th>${L("colDevice")}</th>
           <th>${L("colScore")} · ${L(tabMeta.key)}</th>
-          <th>${L("colSingle")}</th>
-          <th>${L("colMulti")}</th>
-          <th>${L("colMemory")}</th>
-          <th>${L("colGpu")}</th>
+          ${
+            isExtremeBoard
+              ? `<th>${L("modeExtremeCpu")}</th><th>${L("modeExtremeGpu")}</th>`
+              : `<th>${L("colSingle")}</th><th>${L("colMulti")}</th><th>${L("colMemory")}</th><th>${L("colGpu")}</th>`
+          }
         </tr>
       </thead>
       <tbody>
@@ -1039,10 +1084,15 @@ function renderLeaderboardRows() {
                     <div class="score-fill" style="width:${pct}%"></div>
                   </div>
                 </td>
-                <td class="score-mini num">${item.scores.cpu_single ? fmtNum(item.scores.cpu_single) : `<span class="score-na">—</span>`}</td>
-                <td class="score-mini num">${item.scores.cpu_multi ? fmtNum(item.scores.cpu_multi) : `<span class="score-na">—</span>`}</td>
-                <td class="score-mini num">${item.scores.memory ? fmtNum(item.scores.memory) : `<span class="score-na">—</span>`}</td>
-                <td class="score-mini num">${item.scores.gpu ? fmtNum(item.scores.gpu) : `<span class="score-na">—</span>`}</td>
+                ${
+                  isExtremeBoard
+                    ? `<td class="score-mini num">${item.scores.cpu_extreme ? fmtNum(item.scores.cpu_extreme) : `<span class="score-na">—</span>`}</td>
+                       <td class="score-mini num">${item.scores.gpu_extreme ? fmtNum(item.scores.gpu_extreme) : `<span class="score-na">—</span>`}</td>`
+                    : `<td class="score-mini num">${item.scores.cpu_single ? fmtNum(item.scores.cpu_single) : `<span class="score-na">—</span>`}</td>
+                       <td class="score-mini num">${item.scores.cpu_multi ? fmtNum(item.scores.cpu_multi) : `<span class="score-na">—</span>`}</td>
+                       <td class="score-mini num">${item.scores.memory ? fmtNum(item.scores.memory) : `<span class="score-na">—</span>`}</td>
+                       <td class="score-mini num">${item.scores.gpu ? fmtNum(item.scores.gpu) : `<span class="score-na">—</span>`}</td>`
+                }
               </tr>
             `;
           })
@@ -1410,6 +1460,7 @@ async function publishResult() {
         cpu_multi: sc.cpu_multi,
         memory: sc.memory,
         gpu: sc.gpu,
+        extreme: sc.extreme,
         subtests: sc.subtests || {},
       },
     };
@@ -1526,11 +1577,21 @@ async function openRunModal(runId) {
           </div>
 
           <div class="result-mini-grid" style="margin-bottom:16px">
-            <div class="result-mini-card"><div class="result-mini-k">${L("modeOverall")}</div><div class="result-mini-v num">${fmtNum(run.scores.overall)}</div></div>
-            <div class="result-mini-card"><div class="result-mini-k">${L("modeSingle")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_single)}</div></div>
-            <div class="result-mini-card"><div class="result-mini-k">${L("modeMulti")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_multi)}</div></div>
-            <div class="result-mini-card"><div class="result-mini-k">${L("modeMemory")}</div><div class="result-mini-v num">${fmtNum(run.scores.memory)}</div></div>
-            <div class="result-mini-card"><div class="result-mini-k">${L("modeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu)}</div></div>
+            ${
+              run.scores.extreme
+                ? `
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeExtreme")}</div><div class="result-mini-v num">${fmtNum(run.scores.extreme)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeExtremeCpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_extreme)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeExtremeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu_extreme)}</div></div>
+                `
+                : `
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeOverall")}</div><div class="result-mini-v num">${fmtNum(run.scores.overall)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeSingle")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_single)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeMulti")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_multi)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeMemory")}</div><div class="result-mini-v num">${fmtNum(run.scores.memory)}</div></div>
+                  <div class="result-mini-card"><div class="result-mini-k">${L("modeGpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.gpu)}</div></div>
+                `
+            }
           </div>
 
           <div style="margin-bottom:16px">${renderAdaptationGrid(run.adaptation)}</div>

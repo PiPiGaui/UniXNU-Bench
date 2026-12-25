@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 OsFamily = Literal["macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux", "Other"]
 GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "Software", "None"]
 ClusterRole = Literal["Prime", "P", "E"]
-RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu"]
+RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu", "extreme"]
 
 
 class CpuCluster(BaseModel):
@@ -65,11 +65,12 @@ class BenchmarkScores(BaseModel):
     cpu_multi: int | None = Field(default=None, ge=50, le=2000000)
     memory: int | None = Field(default=None, ge=50, le=500000)
     gpu: int | None = Field(default=None, ge=50, le=2000000)
+    extreme: int | None = Field(default=None, ge=50, le=5000000)
     subtests: dict[str, SubtestMetric] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def require_at_least_one_score(self) -> "BenchmarkScores":
-        if all(v is None for v in (self.cpu_single, self.cpu_multi, self.memory, self.gpu)):
+        if all(v is None for v in (self.cpu_single, self.cpu_multi, self.memory, self.gpu, self.extreme)):
             raise ValueError("At least one benchmark score must be provided")
         return self
 
@@ -77,7 +78,7 @@ class BenchmarkScores(BaseModel):
 class SubmissionCreate(BaseModel):
     schema_version: Literal["1.0"] = "1.0"
     mode: RunMode = "overall"
-    client_version: str = Field(default="web-2.2", min_length=1, max_length=32)
+    client_version: str = Field(default="web-2.3", min_length=1, max_length=32)
     submitter: str = Field(default="anonymous", max_length=64)
     board_repo: str = Field(default="", max_length=160)
     board_name: str = Field(default="", max_length=64)
