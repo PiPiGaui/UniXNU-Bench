@@ -134,6 +134,17 @@ SORT_COLUMNS = {
 }
 
 
+def normalize_bench_version(client_version: str) -> str:
+    raw = (client_version or "").strip()
+    if not raw:
+        return "v1.0"
+    for prefix in ("web-", "native-", "cli-"):
+        if raw.lower().startswith(prefix):
+            ver = raw[len(prefix):].strip()
+            return ver if ver.startswith("v") else f"v{ver}"
+    return raw if raw.startswith("v") else f"v{raw}"
+
+
 class Database:
     def __init__(self, db_path: Path | None = None) -> None:
         self.db_path = db_path or settings.db_path
@@ -648,6 +659,7 @@ class Database:
                 "adapted_board": row["adapted_board"] if "adapted_board" in row.keys() else "",
             },
             "client_version": row["client_version"],
+            "bench_version": normalize_bench_version(row["client_version"]),
             "notes": row["notes"],
             "os": {
                 "family": row["os_family"],
@@ -736,6 +748,7 @@ class Database:
         gpu_backend: str | None = None,
         gpu_only: bool = False,
         verified_only: bool = True,
+        bench_version: str | None = None,
         q: str | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -762,6 +775,10 @@ class Database:
             params.append(gpu_backend)
         if gpu_only:
             where.append("gpu_score IS NOT NULL")
+        if bench_version and bench_version != "all":
+            bv = bench_version.strip().lower().lstrip("v")
+            where.append("(LOWER(client_version) = ? OR LOWER(client_version) LIKE ?)")
+            params.extend([f"v{bv}", f"%-{bv}"])
         if q and q.strip():
             like = f"%{q.strip().lower()}%"
             where.append(
@@ -781,6 +798,7 @@ class Database:
                 "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
                 "SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions"
             ).fetchone()
+            ver_rows = conn.execute("SELECT DISTINCT client_version FROM submissions").fetchall()
             max_row = conn.execute(
                 f"""
                 SELECT
@@ -798,6 +816,11 @@ class Database:
                 [*params, limit, offset],
             ).fetchall()
 
+        available_versions = sorted(
+            {settings.bench_version, *(normalize_bench_version(r["client_version"]) for r in ver_rows)},
+            reverse=True,
+        )
+
         items = []
         for idx, row in enumerate(rows, start=offset + 1):
             entry = self._row_to_summary(row)
@@ -806,6 +829,8 @@ class Database:
 
         return {
             "category": category,
+            "current_version": settings.bench_version,
+            "available_versions": available_versions,
             "verified_only": verified_only,
             "verified_total": int(counts_row["verified_cnt"] or 0),
             "unverified_total": int(counts_row["unverified_cnt"] or 0),

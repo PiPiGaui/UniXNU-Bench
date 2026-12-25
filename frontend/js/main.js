@@ -4,7 +4,7 @@
 
 import { api } from "./api.js";
 import { detectHardware } from "./detector.js";
-import { executeBenchmark } from "./benchEngine.js";
+import { executeBenchmark, BENCH_VERSION, BENCH_CLIENT_VERSION } from "./benchEngine.js";
 import { escapeHtml, fmtNum, osBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology } from "./charts.js";
 
 const TEXT = {
@@ -183,9 +183,10 @@ const state = {
   overrides: { claimed_soc: "", claimed_device: "", os_family: "", ioreg_text: "" },
   abortCtrl: null,
 
-    boardCategory: "overall",
+  boardCategory: "overall",
   boardOs: "all",
   boardVerifiedOnly: true,
+  boardVersion: "all",
   boardQuery: "",
   boardData: null,
   knownSocs: [],
@@ -269,6 +270,21 @@ function adaptationPillHtml(adaptation, hasGpu) {
     return `<span class="badge badge-verified">${state.lang === "zh" ? "适配" : "Adapt"} ${adaptation.score}%</span>`;
   }
   return `<span class="badge badge-warn">${state.lang === "zh" ? "适配" : "Adapt"} ${adaptation.score}%</span>`;
+}
+
+function versionBadgeHtml(benchVersion, clientVersion, currentVersion = BENCH_VERSION) {
+  const bv = benchVersion || (clientVersion ? `v${String(clientVersion).replace(/^(?:web-|native-|cli-|v)/i, "")}` : "v1.0");
+  const isCurrent = bv === currentVersion;
+  const isNative = String(clientVersion || "").toLowerCase().startsWith("native-");
+  const prefix = isNative ? "Native " : "";
+  if (isCurrent) {
+    return `<span class="badge badge-ver-cur mono" title="Benchmark Engine: ${escapeHtml(clientVersion || bv)}">${escapeHtml(prefix + bv)}</span>`;
+  }
+  const suffix = state.lang === "zh" ? " · 旧版" : " · Legacy";
+  const tip = state.lang === "zh"
+    ? `使用旧版跑分引擎 ${clientVersion || bv}（当前最新 ${currentVersion}）`
+    : `Run on legacy engine ${clientVersion || bv} (latest: ${currentVersion})`;
+  return `<span class="badge badge-ver-old mono" title="${escapeHtml(tip)}">${escapeHtml(prefix + bv + suffix)}</span>`;
 }
 
 function localizedDevice(item) {
@@ -551,7 +567,7 @@ function renderStudioBody() {
     return `
       <div class="result-stage">
         <div class="result-hero-score">
-          <span class="result-hero-label">${L(primaryMode.key)} · ${subEntries.length} ${state.lang === "zh" ? "项实测完成" : "Subtests Completed"}${adapt ? ` · ${state.lang === "zh" ? "适配度" : "Adaptation"} ${adapt.score}%` : ""}</span>
+          <span class="result-hero-label">${L(primaryMode.key)} · ${escapeHtml(BENCH_VERSION)} · ${subEntries.length} ${state.lang === "zh" ? "项实测完成" : "Subtests Completed"}${adapt ? ` · ${state.lang === "zh" ? "适配度" : "Adaptation"} ${adapt.score}%` : ""}</span>
           <span id="result-hero-num" class="result-hero-num num" data-target-val="${primaryVal || 0}">${fmtNum(primaryVal)}</span>
         </div>
 
@@ -976,6 +992,7 @@ function renderLeaderboardRows() {
                         ? `<span class="badge badge-verified" title="${escapeHtml(item.probe_source || "")}">${state.lang === "zh" ? "✓ 真机核验" : "✓ Verified"}</span>`
                         : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                     }
+                    ${versionBadgeHtml(item.bench_version, item.client_version, data.current_version || BENCH_VERSION)}
                     ${item.soc && item.soc.is_unixnu === false ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
                     <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
                     ${osBadgeHtml(item.os)}
@@ -1094,7 +1111,16 @@ function render() {
               )
               .join("")}
           </div>
-          <input type="search" id="board-search" class="input" style="width:200px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
+          <select id="board-version" class="select mono" style="height:33px;font-size:12px" aria-label="Benchmark version">
+            <option value="all" ${state.boardVersion === "all" ? "selected" : ""}>${state.lang === "zh" ? "全部版本" : "All Versions"}</option>
+            ${(state.boardData?.available_versions || [BENCH_VERSION])
+              .map(
+                (v) =>
+                  `<option value="${escapeHtml(v)}" ${state.boardVersion === v ? "selected" : ""}>${escapeHtml(v)}${v === (state.boardData?.current_version || BENCH_VERSION) ? (state.lang === "zh" ? " (最新)" : " (Latest)") : ""}</option>`
+              )
+              .join("")}
+          </select>
+          <input type="search" id="board-search" class="input" style="width:190px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
         </div>
       </div>
 
@@ -1213,6 +1239,11 @@ function bindEvents() {
     });
   });
 
+  appEl.querySelector("#board-version")?.addEventListener("change", (e) => {
+    state.boardVersion = e.target.value;
+    refreshLeaderboard();
+  });
+
   let timer = null;
   appEl.querySelector("#board-search")?.addEventListener("input", (e) => {
     state.boardQuery = e.target.value;
@@ -1309,7 +1340,7 @@ async function publishResult() {
     const payload = {
       schema_version: "1.0",
       mode: state.selectedMode,
-      client_version: "web-2.0",
+      client_version: BENCH_CLIENT_VERSION,
       submitter: state.auth.user?.login || "github-user",
       board_repo: chosenRepo?.repo || "",
       board_name: chosenRepo?.board || "",
@@ -1354,6 +1385,7 @@ async function refreshLeaderboard() {
     category: state.boardCategory,
     os_family: state.boardOs,
     verified_only: state.boardVerifiedOnly ? "true" : "false",
+    version: state.boardVersion,
     q: state.boardQuery,
     limit: 60,
   });
@@ -1418,6 +1450,8 @@ async function openRunModal(runId) {
                     ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验" : "✓ Verified Hardware"}</span>`
                     : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                 }
+                ${versionBadgeHtml(run.bench_version, run.client_version, state.boardData?.current_version || BENCH_VERSION)}
+                ${run.soc && run.soc.is_unixnu === false ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
                 <span class="badge badge-soc">SoC: ${escapeHtml(run.soc.id)}</span>
                 ${osBadgeHtml(run.os)}
                 ${pageBadgeHtml(run.os.page_size_bytes)}
@@ -1661,6 +1695,7 @@ async function boot() {
       category: state.boardCategory,
       os_family: state.boardOs,
       verified_only: state.boardVerifiedOnly ? "true" : "false",
+      version: state.boardVersion,
       limit: 60,
     }),
     api.getCatalogSocs().catch(() => ({ items: [] })),

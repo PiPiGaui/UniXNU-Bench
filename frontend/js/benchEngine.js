@@ -13,6 +13,9 @@
  *      2048x2048 Mipmap Texture Fillrate, WebGPU WGSL Compute Shader (when supported)
  */
 
+export const BENCH_VERSION = "v2.1";
+export const BENCH_CLIENT_VERSION = "web-2.1";
+
 const WORKER_SOURCE = `
 // ---- Tiny programmatic WASM encoder so bytecode is guaranteed valid ----
 function uleb(v) {

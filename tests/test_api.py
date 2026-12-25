@@ -197,7 +197,7 @@ hw.optional.arm.FEAT_SHA3: 1
         json={
             "schema_version": "1.0",
             "mode": "overall",
-            "client_version": "web-2.0",
+            "client_version": "web-2.1",
             "probe_token": probe_token,
             "os": {"family": "Other", "version": "0.0", "page_size_bytes": 16384},
             "hardware": {
@@ -258,10 +258,20 @@ hw.optional.arm.FEAT_SHA3: 1
 
     lb_verified = client.get("/api/v1/leaderboard").json()
     assert lb_verified["verified_only"] is True
+    assert lb_verified["current_version"] == "v2.1"
+    assert "v2.1" in lb_verified["available_versions"]
+    assert "v2.0" in lb_verified["available_versions"]
     assert lb_verified["total"] == 1
     assert lb_verified["verified_total"] == 1
     assert lb_verified["unverified_total"] == 1
     assert lb_verified["items"][0]["verified_hw"] is True
+    assert lb_verified["items"][0]["bench_version"] == "v2.1"
+
+    lb_v21 = client.get("/api/v1/leaderboard?verified_only=false&version=v2.1").json()
+    assert lb_v21["total"] == 1
+    lb_v20 = client.get("/api/v1/leaderboard?verified_only=false&version=v2.0").json()
+    assert lb_v20["total"] == 1
+    assert lb_v20["items"][0]["bench_version"] == "v2.0"
 
     lb_all = client.get("/api/v1/leaderboard?verified_only=false").json()
     assert lb_all["total"] == 2

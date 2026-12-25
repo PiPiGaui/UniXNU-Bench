@@ -68,6 +68,7 @@ app.add_middleware(
 def healthz() -> dict[str, Any]:
     return {
         "status": "ok",
+        "bench_version": settings.bench_version,
         "submissions": db.count_submissions(),
         "oauth_configured": settings.oauth_configured,
     }
@@ -395,6 +396,7 @@ def api_leaderboard(
     gpu_backend: str | None = Query(default=None),
     gpu_only: bool = Query(default=False),
     verified_only: bool = Query(default=True),
+    version: str | None = Query(default=None, max_length=24),
     q: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -407,6 +409,7 @@ def api_leaderboard(
         gpu_backend=gpu_backend,
         gpu_only=gpu_only,
         verified_only=verified_only,
+        bench_version=version,
         q=q,
         limit=limit,
         offset=offset,
