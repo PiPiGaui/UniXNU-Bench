@@ -506,6 +506,34 @@ ro.product.cpu.abi=arm64-v8a
     assert body["os"] == "Android 16"
 
 
+    # 6b. macOS host whose hostname contains "android" MUST stay macOS (never misclassified as Android!)
+    ps_mac_host = client.post("/api/v1/probe/session").json()
+    mac_android_hostname_probe = """===ARCH===
+arm64
+===UNAME===
+Darwin Android-MacBook-Pro.local 27.2.0 Darwin Kernel Version 27.2.0: RELEASE_ARM64_T6041 arm64
+===SW_VERS===
+ProductName:\t\tmacOS
+ProductVersion:\t\t27.2.1
+BuildVersion:\t\t26B131
+===SYSCTL===
+hw.physicalcpu: 16
+hw.logicalcpu: 16
+hw.memsize: 51539607552
+hw.pagesize: 16384
+kern.version: Darwin Kernel Version 27.2.0: RELEASE_ARM64_T6041
+hw.model: Mac16,5
+"""
+    rep_mac_host = client.post(
+        f"/api/v1/probe/session/{ps_mac_host['token']}/report",
+        content=mac_android_hostname_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_mac_host.status_code == 200
+    assert rep_mac_host.json()["os"] == "macOS 27.2.1"
+    assert rep_mac_host.json()["soc_id"] == "Apple M4 Max"
+
+
 def test_soc_resolver_and_missing_metal_penalty() -> None:
     assert resolve_soc(SocResolveRequest(gpu_renderer="ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)")).soc_id == "SM8850"
     assert resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840")).soc_id == "SM8850"

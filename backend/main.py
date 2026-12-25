@@ -47,9 +47,9 @@ class AdminBanRequest(BaseModel):
     purge_runs: bool = False
 
 
-def _enforce_rate_limit(bucket: str, actor_key: str) -> None:
+def _enforce_rate_limit(bucket: str, actor_key: str, *, record: bool = True) -> None:
     max_hits, window_sec = RATE_LIMITS[bucket]
-    allowed, retry = db.check_rate_limit(bucket, actor_key, max_hits=max_hits, window_sec=window_sec)
+    allowed, retry = db.check_rate_limit(bucket, actor_key, max_hits=max_hits, window_sec=window_sec, record=record)
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -519,11 +519,12 @@ async def api_create_submission(payload: SubmissionCreate, request: Request) -> 
     if not ok_acct:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
     client_ip = auth.get_client_ip(request)
-    _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]))
-    _enforce_rate_limit("submit_daily_user", str(user["github_id"]))
-    _enforce_rate_limit("submit_daily_ip", client_ip)
+    # Check user cooldown/daily limits first without recording so failed 400 validation does not burn the 90s cooldown
+    _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]), record=False)
+    _enforce_rate_limit("submit_daily_user", str(user["github_id"]), record=False)
+    _enforce_rate_limit("submit_daily_ip", client_ip, record=False)
     try:
-        return db.insert_submission(
+        created = db.insert_submission(
             payload,
             github_user=user,
             session_hash=auth.get_session_token_hash(request),
@@ -531,6 +532,10 @@ async def api_create_submission(payload: SubmissionCreate, request: Request) -> 
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]), record=True)
+    _enforce_rate_limit("submit_daily_user", str(user["github_id"]), record=True)
+    _enforce_rate_limit("submit_daily_ip", client_ip, record=True)
+    return created
 
 
 # ---- Admin Moderation & Anti-Cheat Controls ----

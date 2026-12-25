@@ -129,18 +129,25 @@ def _infer_os_family(
         return "Windows"
     if harmony_props.get("const.ohos.fullname") or harmony_props.get("const.product.software.version") or "harmony" in (android_props.get("ro.build.display.id", "").lower()):
         return "HarmonyOS"
-    if android_props.get("ro.build.version.release") or "android" in uname_text.lower():
-        return "Android"
+
     pn = product_name.lower()
     sm = spoofed_model.lower()
-    un = uname_text.lower()
+    uname_tokens = uname_text.strip().split()
+    sysname = uname_tokens[0].lower() if uname_tokens else ""
+    # Strip nodename/hostname (token #2) so a Mac/Linux host named "Android-MacBook" is NEVER misclassified as Android!
+    uname_no_host = " ".join([uname_tokens[0], *uname_tokens[2:]]) if len(uname_tokens) > 2 else uname_text
+
+    # Check Apple / Darwin OSes before Android/Linux
     if "ipados" in pn or sm.startswith("ipad"):
         return "iPadOS"
     if "iphone" in pn or "ios" in pn or sm.startswith("iphone"):
         return "iOS"
-    if "macos" in pn or "mac os" in pn or sm.startswith("mac") or "darwin" in un:
+    if "macos" in pn or "mac os" in pn or sm.startswith("mac") or sysname == "darwin":
         return "macOS"
-    if "linux" in un or linux_os:
+
+    if android_props.get("ro.build.version.release") or (sysname == "linux" and "android" in uname_no_host.lower()):
+        return "Android"
+    if sysname == "linux" or linux_os:
         return "Linux"
     return "Other"
 
