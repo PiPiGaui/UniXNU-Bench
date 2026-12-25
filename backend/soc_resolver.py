@@ -208,6 +208,16 @@ def _extract_soc_from_gpu(gpu_text: str, catalog: SocCatalog) -> tuple[str | Non
         code = m_agx.group(1).upper()
         chip = agx_map.get(code, f"Apple Silicon ({code})")
         return chip, "Apple", f"gpu:agx:{code}"
+    m_xnu_t = re.search(r"\bRELEASE_ARM64_(T\d{4})\b", gpu_text, re.I)
+    if m_xnu_t:
+        t_map = {
+            "T8103": "Apple M1", "T6000": "Apple M1 Pro", "T6001": "Apple M1 Max", "T6002": "Apple M1 Ultra",
+            "T8112": "Apple M2", "T6020": "Apple M2 Pro", "T6021": "Apple M2 Max", "T6022": "Apple M2 Ultra",
+            "T8122": "Apple M3", "T6030": "Apple M3 Pro", "T6031": "Apple M3 Max", "T6034": "Apple M3 Max",
+            "T8132": "Apple M4", "T6040": "Apple M4 Pro", "T6041": "Apple M4 Max", "T6042": "Apple M4 Ultra",
+        }
+        tcode = m_xnu_t.group(1).upper()
+        return t_map.get(tcode, f"Apple Silicon ({tcode})"), "Apple", f"kernel:{tcode}"
     return None, None, ""
 
 
@@ -284,7 +294,7 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     if not dt_soc_id and req.arm_io_compatibles:
         armio_soc_id, armio_vendor, armio_source = _extract_soc_from_strings(req.arm_io_compatibles, catalog)
 
-    gpu_text = f"{req.gpu_renderer} {req.gpu_name}".strip()
+    gpu_text = f"{req.gpu_renderer} {req.gpu_name} {req.kernel_version}".strip()
     gpu_soc_id: str | None = None
     gpu_vendor: str | None = None
     if not dt_soc_id and not armio_soc_id and gpu_text:

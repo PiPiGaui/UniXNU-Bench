@@ -976,6 +976,7 @@ function renderLeaderboardRows() {
                         ? `<span class="badge badge-verified" title="${escapeHtml(item.probe_source || "")}">${state.lang === "zh" ? "✓ 真机核验" : "✓ Verified"}</span>`
                         : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                     }
+                    ${item.soc && item.soc.is_unixnu === false ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
                     <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
                     ${osBadgeHtml(item.os)}
                     ${pageBadgeHtml(item.os.page_size_bytes)}
