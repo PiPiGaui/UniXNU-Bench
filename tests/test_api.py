@@ -168,9 +168,23 @@ hw.optional.arm.FEAT_SHA3: 1
     assert polled["status"] == "verified"
     assert polled["resolution"]["soc_id"] == "SM8850P"
 
-    latest = client.get("/api/v1/probe/latest").json()
-    assert latest["verified"] is True
-    assert latest["session"]["token"] == probe_token
+    # Cross-browser smurfing check: different User-Agent cannot read or use this probe token
+    other_ua = client.get(f"/api/v1/probe/session/{probe_token}", headers={"User-Agent": "WindowsChrome/130"})
+    assert other_ua.status_code == 404
+
+    # Cross-OS smurfing check: Windows browser UA cannot submit a macOS terminal probe token
+    smurf = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "probe_token": probe_token,
+            "os": {"family": "Other", "version": "", "page_size_bytes": 4096},
+            "hardware": {"user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"},
+            "scores": {"cpu_single": 4000, "cpu_multi": 20000, "memory": 6000, "gpu": 30000},
+        },
+    )
+    assert smurf.status_code == 400
 
     # 5. Authorized to start benchmark & submit TAMPER-PROOF verified score
     start = client.post("/api/v1/bench/start", json={"mode": "overall"})
@@ -189,6 +203,7 @@ hw.optional.arm.FEAT_SHA3: 1
             "hardware": {
                 "dt_compatible": ["fake,spoofed"],
                 "claimed_soc": "Apple M9 Ultra",
+                "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15",
                 "cpu_cores": 2,
                 "ram_mb": 1024,
                 "gpu_name": "Apple GPU",
@@ -199,6 +214,20 @@ hw.optional.arm.FEAT_SHA3: 1
     )
     assert created.status_code == 201
     run = created.json()
+
+    # Single-use check: reusing the consumed probe_token MUST fail with 400
+    replay = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "probe_token": probe_token,
+            "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 4096},
+            "hardware": {"user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+            "scores": {"cpu_single": 3380, "cpu_multi": 10620, "memory": 8420, "gpu": 14250},
+        },
+    )
+    assert replay.status_code == 400
     assert run["verified_hw"] is True
     assert run["probe_source"] == "terminal_probe"
     assert run["soc"]["id"] == "SM8850P"
@@ -315,6 +344,11 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     res_model = resolve_soc(SocResolveRequest(ua_model="TB323FU", os_family="Other"))
     assert res_model.soc_id == "SM8850P"
     assert res_model.board_codename == "baldur"
+
+    # Stock Apple Silicon Mac (AGXMetalG16X -> Apple M4 Max, is_unixnu=False)
+    res_mac = resolve_soc(SocResolveRequest(gpu_renderer="AGXMetalG16X", os_family="macOS"))
+    assert res_mac.soc_id == "Apple M4 Max"
+    assert res_mac.is_unixnu is False
 
     full = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=8000, cpu_cores=8, gpu_backend="NativeMetal")
     no_metal = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=None, cpu_cores=8, gpu_backend="None")

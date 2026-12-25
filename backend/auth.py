@@ -240,6 +240,18 @@ def create_user_session(db: Database, user: dict[str, Any]) -> str:
     return raw_token
 
 
+def get_session_token_hash(request: Request) -> str:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    if not raw_token:
+        return ""
+    return _hash_token(raw_token)
+
+
+def get_browser_ua_hash(request: Request) -> str:
+    ua = (request.headers.get("user-agent") or "").strip()
+    return hashlib.sha256(ua.encode("utf-8")).hexdigest()[:24] if ua else ""
+
+
 def get_session_user(db: Database, request: Request) -> dict[str, Any] | None:
     raw_token = request.cookies.get(settings.session_cookie_name)
     if not raw_token:

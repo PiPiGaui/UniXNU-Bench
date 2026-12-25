@@ -192,11 +192,22 @@ def _extract_soc_from_gpu(gpu_text: str, catalog: SocCatalog) -> tuple[str | Non
         if regex.search(gpu_text):
             info = catalog.get_soc_info(soc_id)
             return (info["id"] if info else soc_id), vendor, f"gpu:{regex.pattern}"
-    # Fallback for desktop/Apple GPU labels during local browser testing
+    # Fallback for real Apple Silicon Macs (AGXMetalG13/G14/G15/G16 + Apple M1/M2/M3/M4 brand string)
     m_apple = re.search(r"Apple\s+(M\d+(?:\s+(?:Pro|Max|Ultra))?|A\d+(?:\s+Pro)?)", gpu_text, re.I)
     if m_apple:
         label = m_apple.group(1).strip()
         return f"Apple {label}", "Apple", "gpu:apple"
+    m_agx = re.search(r"\bAGXMetal(G1[3-7][A-Z]?)\b", gpu_text)
+    if m_agx:
+        agx_map = {
+            "G13G": "Apple M1", "G13S": "Apple M1 Pro", "G13C": "Apple M1 Max", "G13D": "Apple M1 Ultra",
+            "G14G": "Apple M2", "G14S": "Apple M2 Pro", "G14C": "Apple M2 Max", "G14D": "Apple M2 Ultra",
+            "G15G": "Apple M3", "G15S": "Apple M3 Pro", "G15C": "Apple M3 Max", "G15D": "Apple M3 Ultra",
+            "G16G": "Apple M4", "G16S": "Apple M4 Pro", "G16C": "Apple M4 Max", "G16X": "Apple M4 Max", "G16D": "Apple M4 Ultra",
+        }
+        code = m_agx.group(1).upper()
+        chip = agx_map.get(code, f"Apple Silicon ({code})")
+        return chip, "Apple", f"gpu:agx:{code}"
     return None, None, ""
 
 

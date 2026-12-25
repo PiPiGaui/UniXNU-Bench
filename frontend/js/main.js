@@ -1331,6 +1331,11 @@ async function publishResult() {
     if (state.boardOs !== "all" && state.boardOs !== created.os.family) {
       state.boardOs = "all";
     }
+    // Single-use hardware attestation token is consumed upon submit -> require fresh probe for next run
+    if (created.verified_hw) {
+      stopProbePolling();
+      state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+    }
     showToast(L("published"));
     await refreshLeaderboard();
     openRunModal(created.id);
@@ -1666,19 +1671,7 @@ async function boot() {
   state.boardData = boardData;
   state.knownSocs = catalog.items || [];
   state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
-  if (me?.authenticated) {
-    const latest = await api.getLatestProbe().catch(() => null);
-    if (latest?.verified && latest.session) {
-      state.probe = {
-        status: "verified",
-        token: latest.session.token,
-        command: "",
-        expires_at: latest.session.expires_at,
-        session: latest.session,
-      };
-      applyVerifiedProbeToDetected(latest.session);
-    }
-  }
+  // Never auto-restore terminal probe across page opens/browsers (prevents cross-browser smurfing)
   render();
 }
 

@@ -876,10 +876,14 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
     `;
     const storageBuf = device.createBuffer({
       size: COUNT * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    });
+    const readbackBuf = device.createBuffer({
+      size: 64,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const init = new Float32Array(COUNT);
-    for (let i = 0; i < COUNT; i++) init[i] = (i % 97) * 0.01;
+    for (let i = 0; i < COUNT; i++) init[i] = 1.0 + (i % 97) * 0.01;
     device.queue.writeBuffer(storageBuf, 0, init);
 
     const pipeline = device.createComputePipeline({
@@ -894,8 +898,10 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
     const groups = Math.ceil((COUNT / 4) / 64);
     const start = performance.now();
     let dispatches = 0;
+    let verifiedCompute = false;
     while (performance.now() - start < durationMs) {
       if (signal?.aborted) {
+        readbackBuf.destroy();
         storageBuf.destroy();
         device.destroy();
         throw new DOMException("Aborted", "AbortError");
@@ -909,14 +915,23 @@ async function gpuBenchWebGPUCompute(durationMs, signal) {
         dispatches++;
       }
       pass.end();
+      // Force real GPU fence drain & anti-no-op verification via MAP_READ readback
+      enc.copyBufferToBuffer(storageBuf, 0, readbackBuf, 0, 64);
       device.queue.submit([enc.finish()]);
-      await device.queue.onSubmittedWorkDone();
+      await readbackBuf.mapAsync(GPUMapMode.READ);
+      const sample = new Float32Array(readbackBuf.getMappedRange(0, 64));
+      if (Number.isFinite(sample[0]) && Math.abs(sample[0] - init[0]) > 1e-4) {
+        verifiedCompute = true;
+      }
+      readbackBuf.unmap();
     }
     const sec = Math.max(0.05, (performance.now() - start) / 1000);
     // 262144 floats * 128 iters * 4 flops (2 FMAs) per dispatch
     const gflops = (dispatches * COUNT * 128 * 4 / 1e9) / sec;
+    readbackBuf.destroy();
     storageBuf.destroy();
     device.destroy();
+    if (!verifiedCompute) return null;
     return { score: clampScore(gflops * 36), value: Number(gflops.toFixed(1)), unit: "GFLOPS (WGSL)" };
   } catch (err) {
     if (err?.name === "AbortError") throw err;

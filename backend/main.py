@@ -262,7 +262,12 @@ printf '[UniXNU-Bench] 请切回浏览器，页面已自动亮绿灯解锁「开
 @app.post("/api/v1/probe/session", tags=["probe"])
 async def api_create_probe_session(request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
-    session = db.create_probe_session(github_id=user["github_id"], github_login=user["login"])
+    session = db.create_probe_session(
+        github_id=user["github_id"],
+        github_login=user["login"],
+        session_hash=auth.get_session_token_hash(request),
+        browser_ua_hash=auth.get_browser_ua_hash(request),
+    )
     base_url = _build_public_base_url(request)
     token = session["token"]
     return {
@@ -272,19 +277,16 @@ async def api_create_probe_session(request: Request) -> dict[str, Any]:
     }
 
 
-@app.get("/api/v1/probe/latest", tags=["probe"])
-async def api_get_latest_probe(request: Request, response: Response) -> dict[str, Any]:
-    response.headers["Cache-Control"] = "no-store"
-    user = await auth.require_github_user(db, request)
-    ps = db.get_latest_verified_probe(user["github_id"])
-    return {"verified": ps is not None, "session": ps}
-
-
 @app.get("/api/v1/probe/session/{token}", tags=["probe"])
 async def api_get_probe_session(token: str, request: Request, response: Response) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     user = await auth.require_github_user(db, request)
-    ps = db.get_probe_session(token, github_id=user["github_id"])
+    ps = db.get_probe_session(
+        token,
+        github_id=user["github_id"],
+        session_hash=auth.get_session_token_hash(request),
+        browser_ua_hash=auth.get_browser_ua_hash(request),
+    )
     if not ps:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session not found or expired")
     return ps
@@ -350,7 +352,12 @@ async def api_bench_start(req: BenchStartRequest, request: Request) -> dict[str,
 async def api_create_submission(payload: SubmissionCreate, request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
     try:
-        return db.insert_submission(payload, github_user=user)
+        return db.insert_submission(
+            payload,
+            github_user=user,
+            session_hash=auth.get_session_token_hash(request),
+            browser_ua_hash=auth.get_browser_ua_hash(request),
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

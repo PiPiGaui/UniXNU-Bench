@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS probe_sessions (
     token TEXT PRIMARY KEY,
     github_id INTEGER NOT NULL,
     github_login TEXT NOT NULL,
+    session_hash TEXT NOT NULL DEFAULT '',
+    browser_ua_hash TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending',
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
@@ -156,6 +158,8 @@ class Database:
             _ensure_col("submissions", "probe_source", "probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw)")
             _ensure_col("sessions", "unixnu_repos_json", "unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
+            _ensure_col("probe_sessions", "session_hash", "session_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("probe_sessions", "browser_ua_hash", "browser_ua_hash TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -254,8 +258,15 @@ class Database:
             )
         return {"ticket": ticket, "expires_at": expires, "mode": mode}
 
-    # ---- Terminal Hardware Attestation Probe Sessions ----
-    def create_probe_session(self, *, github_id: int, github_login: str) -> dict[str, Any]:
+    # ---- Terminal Hardware Attestation Probe Sessions (Single-Use, Browser-Session Bound) ----
+    def create_probe_session(
+        self,
+        *,
+        github_id: int,
+        github_login: str,
+        session_hash: str = "",
+        browser_ua_hash: str = "",
+    ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         token = f"uxp_{secrets.token_hex(10)}"
         expires = (now + timedelta(minutes=5)).isoformat()
@@ -263,10 +274,11 @@ class Database:
             conn.execute("DELETE FROM probe_sessions WHERE expires_at < ?", (now.isoformat(),))
             conn.execute(
                 """
-                INSERT INTO probe_sessions (token, github_id, github_login, status, created_at, expires_at)
-                VALUES (?, ?, ?, 'pending', ?, ?)
+                INSERT INTO probe_sessions (
+                    token, github_id, github_login, session_hash, browser_ua_hash, status, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
                 """,
-                (token, github_id, github_login, now.isoformat(), expires),
+                (token, github_id, github_login, session_hash, browser_ua_hash, now.isoformat(), expires),
             )
         return {
             "token": token,
@@ -275,7 +287,14 @@ class Database:
             "expires_at": expires,
         }
 
-    def get_probe_session(self, token: str, *, github_id: int | None = None) -> dict[str, Any] | None:
+    def get_probe_session(
+        self,
+        token: str,
+        *,
+        github_id: int | None = None,
+        session_hash: str | None = None,
+        browser_ua_hash: str | None = None,
+    ) -> dict[str, Any] | None:
         now_iso = datetime.now(timezone.utc).isoformat()
         with self.connect() as conn:
             row = conn.execute(
@@ -286,10 +305,18 @@ class Database:
                 return None
             if github_id is not None and int(row["github_id"]) != int(github_id):
                 return None
+            stored_sh = row["session_hash"] if "session_hash" in row.keys() else ""
+            if session_hash is not None and stored_sh and stored_sh != session_hash:
+                return None
+            stored_ua = row["browser_ua_hash"] if "browser_ua_hash" in row.keys() else ""
+            if browser_ua_hash is not None and stored_ua and stored_ua != browser_ua_hash:
+                return None
             return {
                 "token": row["token"],
                 "github_id": int(row["github_id"]),
                 "github_login": row["github_login"],
+                "session_hash": stored_sh,
+                "browser_ua_hash": stored_ua,
                 "status": row["status"],
                 "created_at": row["created_at"],
                 "expires_at": row["expires_at"],
@@ -299,32 +326,12 @@ class Database:
                 "resolution": json.loads(row["resolution_json"] or "{}"),
             }
 
-    def get_latest_verified_probe(self, github_id: int) -> dict[str, Any] | None:
-        now_iso = datetime.now(timezone.utc).isoformat()
+    def consume_probe_session(self, token: str) -> None:
         with self.connect() as conn:
-            row = conn.execute(
-                """
-                SELECT * FROM probe_sessions
-                WHERE github_id = ? AND status = 'verified' AND expires_at >= ?
-                ORDER BY verified_at DESC
-                LIMIT 1
-                """,
-                (github_id, now_iso),
-            ).fetchone()
-            if not row:
-                return None
-            return {
-                "token": row["token"],
-                "github_id": int(row["github_id"]),
-                "github_login": row["github_login"],
-                "status": row["status"],
-                "created_at": row["created_at"],
-                "expires_at": row["expires_at"],
-                "verified_at": row["verified_at"],
-                "os": json.loads(row["os_json"] or "{}"),
-                "hardware": json.loads(row["hardware_json"] or "{}"),
-                "resolution": json.loads(row["resolution_json"] or "{}"),
-            }
+            conn.execute(
+                "UPDATE probe_sessions SET status = 'consumed' WHERE token = ?",
+                (token,),
+            )
 
     def complete_probe_session(
         self,
@@ -335,10 +342,10 @@ class Database:
         resolution: dict[str, Any],
     ) -> dict[str, Any] | None:
         now = datetime.now(timezone.utc)
-        new_expires = (now + timedelta(minutes=15)).isoformat()
+        new_expires = (now + timedelta(minutes=10)).isoformat()
         with self.connect() as conn:
             row = conn.execute(
-                "SELECT * FROM probe_sessions WHERE token = ? AND expires_at >= ?",
+                "SELECT * FROM probe_sessions WHERE token = ? AND status = 'pending' AND expires_at >= ?",
                 (token, now.isoformat()),
             ).fetchone()
             if not row:
@@ -376,6 +383,8 @@ class Database:
         payload: SubmissionCreate,
         *,
         github_user: dict[str, Any],
+        session_hash: str = "",
+        browser_ua_hash: str = "",
         custom_id: str | None = None,
         created_at: str | None = None,
     ) -> dict[str, Any]:
@@ -406,9 +415,25 @@ class Database:
         eff_hw = payload.hardware.model_dump()
 
         if payload.probe_token.strip():
-            ps = self.get_probe_session(payload.probe_token.strip(), github_id=gh_id)
+            tok = payload.probe_token.strip()
+            ps = self.get_probe_session(
+                tok,
+                github_id=gh_id,
+                session_hash=session_hash or None,
+                browser_ua_hash=browser_ua_hash or None,
+            )
             if not ps or ps["status"] != "verified":
-                raise ValueError("Terminal hardware probe session is invalid, expired, or not yet completed.")
+                raise ValueError("Terminal hardware probe session is invalid, expired, already used, or belongs to a different browser.")
+
+            # Anti-smurfing OS-class cross-check: e.g. Windows/Linux browser cannot submit a macOS/iPadOS/iOS probe token
+            browser_ua_low = (payload.hardware.user_agent or "").lower()
+            probe_os_fam = str((ps["os"] or {}).get("family") or "Other")
+            if probe_os_fam in ("macOS", "iPadOS", "iOS") and any(k in browser_ua_low for k in ("windows nt", "win64", "x11; linux", "cros ")):
+                raise ValueError("Browser OS (Windows/Linux) does not match Apple/UniXNU terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "Other" and any(k in browser_ua_low for k in ("macintosh", "iphone", "ipad")):
+                raise ValueError("Browser OS (Apple) does not match non-Apple terminal probe — cross-device submission blocked.")
+
+            self.consume_probe_session(tok)
             verified_hw = True
             probe_source = "terminal_probe"
             p_os = ps["os"]

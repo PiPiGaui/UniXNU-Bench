@@ -43,10 +43,6 @@ export const api = {
     return request(`api/v1/probe/session/${encodeURIComponent(token)}`);
   },
 
-  getLatestProbe() {
-    return request("api/v1/probe/latest");
-  },
-
   startBench(mode) {
     return request("api/v1/bench/start", {
       method: "POST",
