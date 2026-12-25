@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-OsFamily = Literal["macOS", "iPadOS", "iOS", "Android", "Other"]
+OsFamily = Literal["macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux", "Other"]
 GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "Software", "None"]
 ClusterRole = Literal["Prime", "P", "E"]
 RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu"]
@@ -37,14 +37,16 @@ class HardwareProbe(BaseModel):
     arm_io_compatibles: list[str] = Field(default_factory=list, max_length=64)
     midr_el1: list[str] = Field(default_factory=list, max_length=64)
     isa_features: list[str] = Field(default_factory=list, max_length=64)
-    cpu_cores: int = Field(default=8, ge=1, le=128)
-    ram_mb: int = Field(default=8192, ge=512, le=524288)
+    cpu_cores: int = Field(default=8, ge=1, le=256)
+    ram_mb: int = Field(default=8192, ge=512, le=2097152)
     gpu_name: str = Field(default="", max_length=180)
     gpu_renderer: str = Field(default="", max_length=256)
     gpu_backend: GpuBackend = "None"
     user_agent: str = Field(default="", max_length=300)
     ua_model: str = Field(default="", max_length=128)
     arch: str = Field(default="", max_length=32)
+    cpu_brand: str = Field(default="", max_length=160)
+    is_hackintosh: bool = False
     ioreg_text: str = Field(default="", max_length=4096)
     browser_cores: int | None = Field(default=None, ge=1, le=256)
     capabilities: dict[str, object] = Field(default_factory=dict)
@@ -53,16 +55,16 @@ class HardwareProbe(BaseModel):
 
 
 class SubtestMetric(BaseModel):
-    score: int = Field(ge=1, le=500000)
+    score: int = Field(ge=1, le=5000000)
     value: float = Field(ge=0)
     unit: str = Field(min_length=1, max_length=24)
 
 
 class BenchmarkScores(BaseModel):
-    cpu_single: int | None = Field(default=None, ge=50, le=50000)
-    cpu_multi: int | None = Field(default=None, ge=50, le=200000)
-    memory: int | None = Field(default=None, ge=50, le=100000)
-    gpu: int | None = Field(default=None, ge=50, le=200000)
+    cpu_single: int | None = Field(default=None, ge=50, le=500000)
+    cpu_multi: int | None = Field(default=None, ge=50, le=2000000)
+    memory: int | None = Field(default=None, ge=50, le=500000)
+    gpu: int | None = Field(default=None, ge=50, le=2000000)
     subtests: dict[str, SubtestMetric] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -105,6 +107,9 @@ class SocResolveRequest(BaseModel):
     soc_hint: str = ""
     kernel_version: str = ""
     page_size_bytes: int = 4096
+    arch: str = ""
+    cpu_brand: str = ""
+    is_hackintosh: bool = False
     claimed_soc: str = ""
     claimed_device: str = ""
 
@@ -119,6 +124,7 @@ class SocResolution(BaseModel):
     device_name_zh: str
     spoofed_apple_board: str
     is_unixnu: bool
+    platform_type: str = ""
     confidence: Literal["high", "medium", "low"]
     method: str
     gpu_hint: str

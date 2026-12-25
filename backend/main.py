@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import auth
-from .anticheat import RATE_LIMITS, check_github_account_eligible, detect_x86_reason
+from .anticheat import RATE_LIMITS, check_github_account_eligible
 from .config import settings
 from .database import Database
 from .models import RunMode, SocResolution, SocResolveRequest, SubmissionCreate
@@ -74,10 +74,10 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="UniXNU-Bench API",
     description=(
-        "Open-source hardware benchmark & leaderboard for UniXNU "
-        "(macOS, iPadOS, iOS on ARM64 hardware). GitHub OAuth required to run and submit benchmarks."
+        "Open-source cross-platform hardware benchmark & verified leaderboard for UniXNU, "
+        "macOS (Apple & Hackintosh), iPadOS, iOS, Android, HarmonyOS, Windows (x64 & WoA), and Linux."
     ),
-    version="2.0.0",
+    version="2.2.0",
     docs_url=None,
     servers=[{"url": settings.base_path or "/"}],
     lifespan=lifespan,
@@ -279,6 +279,38 @@ collect_report() {{
     tr '\\0' '\\n' < /proc/device-tree/model 2>/dev/null || true
   fi
 
+  echo "===HARMONY_PROPS==="
+  if command -v param >/dev/null 2>&1; then
+    for k in const.ohos.fullname const.product.model const.product.brand \\
+             const.product.hardwareversion const.product.cpu.abilist const.product.software.version; do
+      v="$(param get "$k" 2>/dev/null || true)"
+      if [ -n "$v" ]; then printf '%s=%s\\n' "$k" "$v"; fi
+    done
+  fi
+
+  echo "===HACKINTOSH==="
+  if command -v nvram >/dev/null 2>&1; then
+    nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version 2>/dev/null || true
+  fi
+  if command -v kextstat >/dev/null 2>&1; then
+    kextstat 2>/dev/null | grep -iE 'VirtualSMC|FakeSMC|Lilu|WhateverGreen|AppleALC|OpenCore' | head -n 6 || true
+  fi
+
+  echo "===LINUX_OS==="
+  if [ -r /etc/os-release ]; then
+    grep -E '^(PRETTY_NAME|VERSION_ID|NAME)=' /etc/os-release 2>/dev/null || true
+  fi
+
+  echo "===LINUX_CPUINFO==="
+  if [ -r /proc/cpuinfo ]; then
+    grep -m 3 -iE '^(model name|Hardware|CPU model)' /proc/cpuinfo 2>/dev/null || true
+  fi
+
+  echo "===LINUX_GPU==="
+  if command -v lspci >/dev/null 2>&1; then
+    lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 3 || true
+  fi
+
   echo "===LINUX_CORES==="
   if command -v nproc >/dev/null 2>&1; then
     nproc 2>/dev/null || true
@@ -295,7 +327,7 @@ collect_report() {{
   fi
 }}
 
-printf '[UniXNU-Bench] 正在采集真机 IODeviceTree / sysctl / Metal 硬件信息...\\n'
+printf '[UniXNU-Bench] 正在采集真机硬件与系统信息...\\n'
 RESP="$(collect_report | curl -fsS -X POST -H "Content-Type: text/plain; charset=utf-8" --data-binary @- "$REPORT_URL")"
 RC=$?
 if [ "$RC" -ne 0 ]; then
@@ -306,6 +338,58 @@ printf '[UniXNU-Bench] 核验成功: %s\\n' "$RESP"
 printf '[UniXNU-Bench] 请切回浏览器，页面已自动亮绿灯解锁「开始跑分」！\\n'
 """
     return PlainTextResponse(script, media_type="text/x-shellscript; charset=utf-8")
+
+
+@app.get("/probe.ps1", response_class=PlainTextResponse, include_in_schema=False)
+def serve_probe_ps1(request: Request) -> PlainTextResponse:
+    base_url = _build_public_base_url(request)
+    script = f"""param([string]$Token = "")
+# UniXNU-Bench Windows Hardware Attestation Probe (x64 & Windows on ARM64 · BSD-2-Clause-Patent)
+$ErrorActionPreference = "SilentlyContinue"
+if (-not $Token) {{
+  Write-Error "Usage: & ([scriptblock]::Create((irm {base_url}/probe.ps1))) <PROBE_TOKEN>"
+  exit 1
+}}
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Write-Host "[UniXNU-Bench] 正在采集 Windows / WoA 真机硬件信息..."
+$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+$cs  = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1
+$os  = Get-CimInstance Win32_OperatingSystem | Select-Object -First 1
+$gpus = @(Get-CimInstance Win32_VideoController)
+$gpu = ($gpus | Where-Object {{ $_.Name -notmatch 'Basic Display|Virtual|Remote|Oray|Parsec' }} | Select-Object -First 1)
+if (-not $gpu) {{ $gpu = $gpus | Select-Object -First 1 }}
+
+$arch = $env:PROCESSOR_ARCHITECTURE
+if ($arch -match 'ARM64') {{ $arch = 'arm64' }} elseif ($arch -match 'AMD64|64') {{ $arch = 'x86_64' }}
+$cores = if ($cpu.NumberOfLogicalProcessors) {{ [int]$cpu.NumberOfLogicalProcessors }} else {{ [Environment]::ProcessorCount }}
+$ramMb = if ($cs.TotalPhysicalMemory) {{ [math]::Round($cs.TotalPhysicalMemory / 1MB) }} else {{ 8192 }}
+
+$lines = @(
+  "===WINDOWS_INFO==="
+  "arch=$arch"
+  "os_caption=$($os.Caption)"
+  "os_version=$($os.Version)"
+  "os_build=$($os.BuildNumber)"
+  "cpu_name=$($cpu.Name)"
+  "cpu_cores=$cores"
+  "ram_mb=$ramMb"
+  "gpu_name=$($gpu.Name)"
+  "manufacturer=$($cs.Manufacturer)"
+  "model=$($cs.Model)"
+)
+$body = ($lines -join "`n")
+$bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+$reportUrl = "{base_url}/api/v1/probe/session/$Token/report"
+try {{
+  $resp = Invoke-RestMethod -Uri $reportUrl -Method Post -Body $bytes -ContentType "text/plain; charset=utf-8" -ErrorAction Stop
+  Write-Host ("[UniXNU-Bench] 核验成功: " + ($resp | ConvertTo-Json -Compress))
+  Write-Host "[UniXNU-Bench] 请切回浏览器，页面已自动亮绿灯解锁「开始跑分」！"
+}} catch {{
+  Write-Error "[UniXNU-Bench] 上报失败: $($_.Exception.Message)"
+  exit 1
+}}
+"""
+    return PlainTextResponse(script, media_type="text/plain; charset=utf-8")
 
 
 @app.post("/api/v1/probe/session", tags=["probe"])
@@ -323,6 +407,7 @@ async def api_create_probe_session(request: Request) -> dict[str, Any]:
     return {
         **session,
         "command": f"curl -fsSL {base_url}/probe.sh | sh -s -- {token}",
+        "command_win": f"& ([scriptblock]::Create((irm {base_url}/probe.ps1))) {token}",
         "report_url": f"{base_url}/api/v1/probe/session/{token}/report",
     }
 
@@ -353,16 +438,6 @@ async def api_report_probe_session(token: str, request: Request) -> dict[str, An
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid probe payload size")
     raw_text = raw_bytes.decode("utf-8", "replace")
     parsed = parse_terminal_probe(raw_text)
-
-    x86_err = detect_x86_reason(
-        arch=str(parsed.get("arch") or ""),
-        kernel_version=str((parsed.get("os") or {}).get("kernel_version") or ""),
-        gpu_name=str((parsed.get("hardware") or {}).get("gpu_name") or ""),
-        gpu_renderer=str((parsed.get("hardware") or {}).get("gpu_renderer") or ""),
-        os_family=str((parsed.get("os") or {}).get("family") or ""),
-    )
-    if x86_err:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
 
     updated = db.complete_probe_session(
         token,
@@ -407,15 +482,6 @@ async def api_bench_start(req: BenchStartRequest, request: Request) -> dict[str,
     ok_acct, acct_msg = check_github_account_eligible(user)
     if not ok_acct:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
-    ch_arch = (request.headers.get("sec-ch-ua-arch") or "").strip().strip('"')
-    x86_err = detect_x86_reason(
-        arch=req.arch or ch_arch,
-        user_agent=request.headers.get("user-agent") or "",
-        gpu_renderer=req.gpu_renderer,
-        os_family=req.os_family,
-    )
-    if x86_err:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
     client_ip = auth.get_client_ip(request)
     _enforce_rate_limit("bench_start_user", str(user["github_id"]))
     _enforce_rate_limit("bench_start_ip", client_ip)
@@ -452,17 +518,6 @@ async def api_create_submission(payload: SubmissionCreate, request: Request) -> 
     ok_acct, acct_msg = check_github_account_eligible(user)
     if not ok_acct:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=acct_msg)
-    ch_arch = (request.headers.get("sec-ch-ua-arch") or "").strip().strip('"')
-    x86_err = detect_x86_reason(
-        arch=payload.hardware.arch or ch_arch,
-        user_agent=payload.hardware.user_agent or (request.headers.get("user-agent") or ""),
-        gpu_name=payload.hardware.gpu_name,
-        gpu_renderer=payload.hardware.gpu_renderer,
-        kernel_version=payload.os.kernel_version,
-        os_family=payload.os.family,
-    )
-    if x86_err:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=x86_err)
     client_ip = auth.get_client_ip(request)
     _enforce_rate_limit("submit_cooldown_user", str(user["github_id"]))
     _enforce_rate_limit("submit_daily_user", str(user["github_id"]))

@@ -28,7 +28,9 @@ SOC_TOKEN_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 # WebGL / WebGPU renderer string -> real mobile ARM64 SoC inference (zero-install browser detection!)
 GPU_RENDERER_TO_SOC: list[tuple[re.Pattern[str], str, str]] = [
-    (re.compile(r"(?:adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?840|baldur\s*native\s*metal|gen80200)", re.I), "SM8850", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*85", re.I), "X1E-80", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*45", re.I), "X1P-42", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?840|baldur\s*native\s*metal|gen80200", re.I), "SM8850", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?830", re.I), "SM8750", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?829", re.I), "SM8845", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?825", re.I), "SM8735", "Qualcomm"),
@@ -39,12 +41,15 @@ GPU_RENDERER_TO_SOC: list[tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?732", re.I), "SM7675", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?730", re.I), "SM8475", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?725", re.I), "SM7475", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?690", re.I), "SC8280XP", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?660", re.I), "SM8350", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?650", re.I), "SM8250", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?640", re.I), "SM8150", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?630", re.I), "SDM845", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?540", re.I), "MSM8998", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?512", re.I), "SDM660", "Qualcomm"),
+    (re.compile(r"maleoon\s*920", re.I), "Kirin 9020", "HiSilicon"),
+    (re.compile(r"maleoon\s*910", re.I), "Kirin 9000S", "HiSilicon"),
     (re.compile(r"immortalis[\s\-]*g925", re.I), "MT6991", "MediaTek"),
     (re.compile(r"immortalis[\s\-]*g720", re.I), "MT6989", "MediaTek"),
     (re.compile(r"mali[\s\-]*g78", re.I), "GS101", "Google"),
@@ -185,6 +190,65 @@ def _extract_soc_from_strings(entries: list[str], catalog: SocCatalog) -> tuple[
     return None, None, ""
 
 
+def _extract_cpu_from_brand(brand_text: str) -> tuple[str | None, str | None]:
+    """Normalize CPU brand string from sysctl / /proc/cpuinfo / Windows WMI (Intel, AMD, Apple, Qualcomm, Kirin)."""
+    raw = re.sub(r"\(R\)|\(TM\)|\(tm\)|CPU|Processor|with\s+Radeon.*|@\s*[\d.]+\s*GHz|\d+-Core", " ", brand_text or "", flags=re.I)
+    clean = re.sub(r"\s+", " ", raw).strip()
+    if not clean:
+        return None, None
+    m_apple = re.search(r"Apple\s+(M\d+(?:\s+(?:Pro|Max|Ultra))?|A\d+(?:\s+Pro)?)", clean, re.I)
+    if m_apple:
+        return f"Apple {m_apple.group(1).strip()}", "Apple"
+    m_intel_ultra = re.search(r"Core\s+Ultra\s+(\d+\s+\d{3}[A-Z]{0,3})", clean, re.I)
+    if m_intel_ultra:
+        return f"Core Ultra {m_intel_ultra.group(1).strip()}", "Intel"
+    m_intel_core = re.search(r"Core\s+(i[3579]-\d{4,5}[A-Z0-9]{0,3}|[357]\s+\d{3}[A-Z]{0,2})", clean, re.I)
+    if m_intel_core:
+        return f"Core {m_intel_core.group(1).strip()}", "Intel"
+    m_xeon = re.search(r"Xeon\s+([A-Z0-9\-]+(?:\s+[A-Z0-9\-]+)?)", clean, re.I)
+    if m_xeon:
+        return f"Xeon {m_xeon.group(1).strip()}", "Intel"
+    m_intel_n = re.search(r"Intel\s+(N\d{3,4}|Pentium\s+\S+|Celeron\s+\S+)", clean, re.I)
+    if m_intel_n:
+        return f"Intel {m_intel_n.group(1).strip()}", "Intel"
+    m_ryzen_tr = re.search(r"Ryzen\s+Threadripper\s+(?:PRO\s+)?(\d{4}[A-Z]{0,3})", clean, re.I)
+    if m_ryzen_tr:
+        return f"Threadripper {m_ryzen_tr.group(1).strip()}", "AMD"
+    m_ryzen = re.search(r"Ryzen\s+(?:AI\s+)?([3579]\s+(?:HX\s+|MAX\+?\s+|PRO\s+)?\d{3,4}[A-Z0-9]{0,4})", clean, re.I)
+    if m_ryzen:
+        return f"Ryzen {re.sub(r'\s+', ' ', m_ryzen.group(1)).strip()}", "AMD"
+    m_epyc = re.search(r"EPYC\s+(\d{4}[A-Z0-9]{0,3})", clean, re.I)
+    if m_epyc:
+        return f"EPYC {m_epyc.group(1).strip()}", "AMD"
+    m_qcom = re.search(r"(Snapdragon\s+(?:X\s+(?:Elite|Plus)(?:\s*-\s*X1[EP]\d{5})?|8cx\s+Gen\s+\d|8\s+(?:Elite|Gen\s+\d)|7\+?\s+Gen\s+\d)|X1[EP]\d{5})", clean, re.I)
+    if m_qcom:
+        return re.sub(r"\s+", " ", m_qcom.group(1)).strip(), "Qualcomm"
+    m_kirin = re.search(r"(Kirin\s*\d{3,4}[A-Z0-9]*)", clean, re.I)
+    if m_kirin:
+        return m_kirin.group(1).strip(), "HiSilicon"
+    if "intel" in clean.lower():
+        return clean[:44], "Intel"
+    if "amd" in clean.lower():
+        return clean[:44], "AMD"
+    return (clean[:44], "Unknown") if len(clean) >= 3 else (None, None)
+
+
+def _extract_desktop_gpu_fallback(gpu_text: str) -> tuple[str | None, str | None]:
+    """Identify concise desktop GPU label when running browser-only on x86/Windows/Linux/Hackintosh."""
+    if not gpu_text:
+        return None, None
+    m_nv = re.search(r"(RTX\s*\d{4}(?:\s*(?:Ti|SUPER|Laptop|Max-Q))?|GTX\s*\d{3,4}(?:\s*(?:Ti|SUPER))?|RTX\s*[A-Z]?\d{4}\s*Ada|Quadro\s+\S+)", gpu_text, re.I)
+    if m_nv:
+        return re.sub(r"\s+", " ", m_nv.group(1)).strip(), "NVIDIA"
+    m_amd = re.search(r"(Radeon\s+RX\s*\d{3,4}(?:\s*(?:XTX|XT|GRE|M|S))?|Radeon\s+(?:Pro\s+\S+|Vega\s*\d+|780M|890M|680M))", gpu_text, re.I)
+    if m_amd:
+        return re.sub(r"\s+", " ", m_amd.group(1)).strip(), "AMD"
+    m_arc = re.search(r"(Intel(?:\(R\))?\s+Arc\s+[A-Z]?\d{3,4}[A-Z]?|Iris\s+Xe|Intel(?:\(R\))?\s+UHD\s+Graphics(?:\s+\d{3})?)", gpu_text, re.I)
+    if m_arc:
+        return re.sub(r"\(R\)", "", re.sub(r"\s+", " ", m_arc.group(1))).strip(), "Intel"
+    return None, None
+
+
 def _extract_soc_from_gpu(gpu_text: str, catalog: SocCatalog) -> tuple[str | None, str | None, str]:
     if not gpu_text:
         return None, None, ""
@@ -300,6 +364,16 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     if not dt_soc_id and not armio_soc_id and gpu_text:
         gpu_soc_id, gpu_vendor, _ = _extract_soc_from_gpu(gpu_text, catalog)
 
+    brand_cpu_id: str | None = None
+    brand_vendor: str | None = None
+    if req.cpu_brand.strip():
+        brand_cpu_id, brand_vendor = _extract_cpu_from_brand(req.cpu_brand)
+
+    desktop_gpu_id: str | None = None
+    desktop_gpu_vendor: str | None = None
+    if not dt_soc_id and not armio_soc_id and not gpu_soc_id and not brand_cpu_id and gpu_text:
+        desktop_gpu_id, desktop_gpu_vendor = _extract_desktop_gpu_fallback(gpu_text)
+
     ua_board_entry = None
     if not board_entry and (req.ua_model or req.user_agent):
         ua_board_entry = _match_device_from_ua(req.ua_model, req.user_agent, catalog)
@@ -339,6 +413,15 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     elif armio_soc_id:
         method_parts.append(f"arm-io({armio_source})")
         confidence = "medium"
+    elif brand_cpu_id:
+        # If Qualcomm mobile CPU brand (e.g. WoA Snapdragon 7+ Gen 3) also has an exact catalog SoC via GPU (SM7675), prefer catalog ID
+        if brand_vendor == "Qualcomm" and gpu_soc_id and catalog.get_soc_info(gpu_soc_id) and not catalog.get_soc_info(brand_cpu_id):
+            resolved_soc_id = gpu_soc_id
+            method_parts.append("Terminal CPU Probe + GPU SoC")
+        else:
+            resolved_soc_id = brand_cpu_id
+            method_parts.append("Terminal CPU Probe (Hackintosh)" if req.is_hackintosh else "Terminal CPU Probe")
+        confidence = "high"
     elif req.claimed_soc.strip():
         claimed = req.claimed_soc.strip()
         info = catalog.get_soc_info(claimed)
@@ -376,20 +459,23 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
         confidence = "medium"
         warnings.append(
             "Safari/WebKit privacy-masks WebGL renderer to 'Apple GPU'; resolved via your linked UniXNU repo. "
-            "Paste macOS ioreg output or run the native client for IODeviceTree-verified High confidence."
+            "Use Terminal Hardware Verification for exact IODeviceTree High confidence."
         )
+    elif desktop_gpu_id:
+        resolved_soc_id = desktop_gpu_id
+        method_parts.append("Browser GPU Detect (Run Terminal Probe for CPU Model)")
+        confidence = "low"
     else:
         resolved_soc_id = "UNKNOWN"
         method_parts.append("Safari Masked GPU" if safari_masked else "Browser Generic")
         confidence = "low"
         if safari_masked:
             warnings.append(
-                "Safari/WebKit masks WebGL renderer to 'Apple GPU' and blocks direct IOKit access. "
-                "Sign in with GitHub (auto-links UniXNU-xxxx repo) or paste `ioreg -rd1 -c IOPlatformExpertDevice` output for exact IODeviceTree SoC ID."
+                "Safari/WebKit masks WebGL renderer to 'Apple GPU'. Use Terminal Hardware Verification to read exact SoC/CPU."
             )
         else:
             warnings.append(
-                "Could not detect SoC automatically from browser GPU renderer; paste `ioreg` output or run local UniXNU probe for exact IODeviceTree ID."
+                "Could not detect SoC/CPU automatically from browser GPU; run Terminal Hardware Verification for exact CPU & board ID."
             )
 
     decoded_midrs = [m for m in (decode_midr(x) for x in req.midr_el1) if m]
@@ -397,7 +483,15 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
         method_parts.append("MIDR_EL1")
 
     soc_info = catalog.get_soc_info(resolved_soc_id)
-    soc_vendor = (soc_info["vendor"] if soc_info else None) or dt_vendor or armio_vendor or gpu_vendor or "Unknown"
+    soc_vendor = (
+        (soc_info["vendor"] if soc_info else None)
+        or dt_vendor
+        or armio_vendor
+        or brand_vendor
+        or gpu_vendor
+        or desktop_gpu_vendor
+        or "Unknown"
+    )
     soc_name = soc_info["name"] if soc_info else resolved_soc_id
     soc_name_zh = soc_info["name_zh"] if soc_info else resolved_soc_id
     gpu_hint = soc_info["gpu"] if soc_info else ""
@@ -431,10 +525,21 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
             matched = expected & reported_isa
             isa_check = "passed" if (len(matched) / len(expected)) >= 0.8 else "partial"
 
+    arch_low = (req.arch or "").strip().lower()
+    is_x86_arch = arch_low in {"x86", "x86_64", "amd64", "x64", "i386", "i686"} or "X86_64" in req.kernel_version.upper()
+    is_arm_arch = arch_low in {"arm", "arm64", "aarch64", "arm64-v8a"}
     is_mobile_non_apple_gpu = bool(gpu_soc_id and gpu_vendor not in {None, "Apple"})
+    is_hackintosh = bool(
+        req.os_family == "macOS"
+        and (
+            req.is_hackintosh
+            or (brand_vendor == "AMD")
+            or (is_x86_arch and desktop_gpu_vendor == "NVIDIA")
+        )
+    )
     is_unixnu = (
         False
-        if req.os_family == "Android"
+        if (req.os_family in {"Android", "HarmonyOS", "Windows", "Linux", "Other"} or is_x86_arch or is_hackintosh)
         else bool(
             non_apple_compat
             or is_mobile_non_apple_gpu
@@ -444,8 +549,23 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
             or (req.page_size_bytes == 4096 and bool(compat_list))
         )
     )
-    if not is_unixnu and compat_list:
-        warnings.append("Environment looks like stock Apple Silicon rather than UniXNU.")
+
+    if is_unixnu:
+        platform_type = "unixnu"
+    elif is_hackintosh:
+        platform_type = "hackintosh"
+    elif req.os_family in {"macOS", "iPadOS", "iOS"}:
+        platform_type = "apple_stock"
+    elif req.os_family == "Windows":
+        platform_type = "woa" if (is_arm_arch or soc_vendor == "Qualcomm" or is_mobile_non_apple_gpu) else "windows_x64"
+    elif req.os_family == "HarmonyOS":
+        platform_type = "harmonyos"
+    elif req.os_family == "Android":
+        platform_type = "android"
+    elif req.os_family == "Linux":
+        platform_type = "linux"
+    else:
+        platform_type = "other"
 
     return SocResolution(
         soc_id=resolved_soc_id,
@@ -457,6 +577,7 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
         device_name_zh=device_name_zh,
         spoofed_apple_board=spoofed_apple,
         is_unixnu=is_unixnu,
+        platform_type=platform_type,
         confidence=confidence,  # type: ignore[arg-type]
         method=" + ".join(method_parts),
         gpu_hint=gpu_hint,

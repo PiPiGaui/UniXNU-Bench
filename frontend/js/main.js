@@ -5,12 +5,12 @@
 import { api } from "./api.js";
 import { detectHardware } from "./detector.js";
 import { executeBenchmark, BENCH_VERSION, BENCH_CLIENT_VERSION } from "./benchEngine.js";
-import { escapeHtml, fmtNum, osBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology } from "./charts.js";
+import { escapeHtml, fmtNum, osBadgeHtml, platformBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology } from "./charts.js";
 
 const TEXT = {
   zh: {
-    title: "UniXNU 硬件跑分",
-    sub: "选择模式，点击开始跑分，自动完成全维度硬件体检、真实压力测试并上榜",
+    title: "UniXNU 开放硬件跑分",
+    sub: "不限架构与系统（UniXNU / 白苹果 / 黑苹果 / 安卓 / 鸿蒙 / Windows / WoA / Linux）· 硬件能跑多少分就多少分",
     detecting: "正在全面检测硬件、屏幕刷新率、编解码器与真实 SoC…",
     hwDetailBtn: "完整体检",
     editDevice: "修正机型",
@@ -41,7 +41,7 @@ const TEXT = {
     allOs: "全部",
     searchPlaceholder: "搜索机型、SoC 或提交者…",
     colRank: "排名",
-    colDevice: "GitHub / 适配板子 (UniXNU-xxxx) / 检测 SoC",
+    colDevice: "GitHub / 适配板子 / 芯片与系统",
     colScore: "得分",
     colSingle: "单核",
     colMulti: "多核",
@@ -49,7 +49,7 @@ const TEXT = {
     colGpu: "GPU",
     emptyTitle: "排行榜暂无跑分记录",
     empty: "已清空全部示例数据 · 登录 GitHub 跑完第一轮实测即可成为首位上榜者",
-    footer: "开源 ARM64 硬件跑分榜 · 仅收录 GitHub 实名验证的真实跑分",
+    footer: "开源跨平台硬件跑分榜 · 支持 UniXNU / 白苹果 / 黑苹果 / Windows / WoA / 安卓 / 鸿蒙 / Linux",
     iodtBadge: "IODeviceTree 精确识别",
     repoBadge: "UniXNU 仓库关联",
     gpuBadge: "GPU 自动识别",
@@ -64,8 +64,8 @@ const TEXT = {
     stabilityLabel: "持续稳态保持率",
   },
   en: {
-    title: "UniXNU Hardware Benchmark",
-    sub: "Choose a mode, hit Start — full hardware telemetry, 22 real workloads, and instant leaderboard",
+    title: "UniXNU Open Hardware Benchmark",
+    sub: "Open to every platform (UniXNU / Apple / Hackintosh / Android / HarmonyOS / Windows / WoA / Linux) — let your hardware speak",
     detecting: "Inspecting hardware, display Hz, video codecs, GPU limits & real SoC…",
     hwDetailBtn: "Full Specs",
     editDevice: "Edit Device",
@@ -96,7 +96,7 @@ const TEXT = {
     allOs: "All",
     searchPlaceholder: "Search device, SoC, or submitter…",
     colRank: "Rank",
-    colDevice: "GitHub / UniXNU-xxxx Board / Detected SoC",
+    colDevice: "GitHub / Board / Chip & Platform",
     colScore: "Score",
     colSingle: "Single",
     colMulti: "Multi",
@@ -104,7 +104,7 @@ const TEXT = {
     colGpu: "GPU",
     emptyTitle: "No Benchmark Runs Yet",
     empty: "Zero fake data · Sign in with GitHub and run the first real benchmark to claim #1",
-    footer: "Open-source ARM64 benchmark · Real GitHub-authenticated runs only",
+    footer: "Open-source cross-platform benchmark · UniXNU / Apple / Hackintosh / Android / HarmonyOS / Windows / WoA / Linux",
     iodtBadge: "IODeviceTree Exact",
     repoBadge: "UniXNU Repo Linked",
     gpuBadge: "GPU Auto-Detected",
@@ -197,6 +197,8 @@ const state = {
     status: "idle", // idle | listening | verified
     token: "",
     command: "",
+    command_win: "",
+    shellMode: "auto", // auto | sh | ps1
     expires_at: "",
     session: null,
   },
@@ -245,7 +247,7 @@ function renderAdaptationGrid(adaptation) {
   return `
     <div style="width:100%">
       <div class="field-label" style="text-align:left;margin-bottom:6px">
-        ${state.lang === "zh" ? `UniXNU 苹果生态适配体检 · 综合适配度 ${adaptation.score}%` : `UniXNU Apple Subsystem Adaptation · ${adaptation.score}%`}
+        ${state.lang === "zh" ? `系统硬件与子系统适配体检 · 综合适配度 ${adaptation.score}%` : `System & Subsystem Adaptation · ${adaptation.score}%`}
       </div>
       <div class="adapt-grid">
         ${items
@@ -390,9 +392,10 @@ function renderDetectBar() {
     <div class="detect-bar">
       <div class="detect-info">
         <span class="pulse-dot"></span>
-        ${state.detected.is_x86 ? `<span class="badge badge-danger">${state.lang === "zh" ? "✕ x86 不支持" : "✕ x86 Blocked"}</span>` : srcBadge}
+        ${srcBadge}
         <span class="badge badge-soc">${escapeHtml(socLabel)}</span>
-        ${osBadgeHtml(os)}
+        ${platformBadgeHtml(resolution, os, hardware, state.lang)}
+        ${osBadgeHtml(os, state.lang)}
         <span class="badge badge-muted num">${hardware.cpu_cores}T · ${(hardware.ram_mb / 1024).toFixed(0)}G</span>
         <span class="badge badge-muted num">${disp.refreshHz || 60}Hz · ${escapeHtml(disp.colorGamut || "sRGB")}</span>
         ${capabilities?.webgpu?.supported ? `<span class="badge badge-verified">WebGPU</span>` : ""}
@@ -428,6 +431,9 @@ function renderDetectBar() {
                 <option value="iPadOS" ${state.overrides.os_family === "iPadOS" ? "selected" : ""}>iPadOS</option>
                 <option value="iOS" ${state.overrides.os_family === "iOS" ? "selected" : ""}>iOS</option>
                 <option value="Android" ${state.overrides.os_family === "Android" ? "selected" : ""}>Android</option>
+                <option value="HarmonyOS" ${state.overrides.os_family === "HarmonyOS" ? "selected" : ""}>${state.lang === "zh" ? "鸿蒙 HarmonyOS" : "HarmonyOS"}</option>
+                <option value="Windows" ${state.overrides.os_family === "Windows" ? "selected" : ""}>Windows</option>
+                <option value="Linux" ${state.overrides.os_family === "Linux" ? "selected" : ""}>Linux</option>
               </select>
             </div>
             <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
@@ -702,21 +708,7 @@ function renderStudioBody() {
 
     <div class="start-wrap">
       ${
-        state.detected?.is_x86
-          ? `
-            <div class="x86-block-box">
-              <strong>${state.lang === "zh" ? "当前设备为 x86 / x86_64 架构，禁止运行跑分" : "x86 / x86_64 Devices Are Not Allowed"}</strong>
-              <div style="margin-top:4px;font-size:12px">
-                ${
-                  state.lang === "zh"
-                    ? "UniXNU-Bench 仅支持 ARM64 硬件（UniXNU macOS / iPadOS / iOS、Android ARM64 设备或 Apple Silicon），请切换到 ARM64 手机或平板访问。"
-                    : "UniXNU-Bench exclusively benchmarks ARM64 hardware (UniXNU macOS / iPadOS / iOS, Android ARM64, and Apple Silicon)."
-                }
-              </div>
-              ${state.detected.x86_reason ? `<div class="mono" style="margin-top:6px;font-size:11px;opacity:0.85">${escapeHtml(state.detected.x86_reason)}</div>` : ""}
-            </div>
-          `
-          : state.auth.authenticated
+        state.auth.authenticated
           ? state.probe.status === "verified"
             ? `
               <button type="button" class="start-btn" id="btn-start-bench">
@@ -735,15 +727,15 @@ function renderStudioBody() {
                 <span>${
                   state.probe.status === "listening"
                     ? (state.lang === "zh" ? "等待终端执行核验指令中…" : "Waiting for Terminal Probe…")
-                    : (state.lang === "zh" ? "终端真机核验后开始跑分（推荐）" : "Verify Real SoC via Terminal First")
+                    : (state.lang === "zh" ? "终端真机核验后开始跑分（推荐）" : "Verify Real Hardware via Terminal First")
                 }</span>
               </button>
               <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
               <button type="button" class="unverified-link" id="btn-start-unverified">
                 ${
                   state.lang === "zh"
-                    ? "无终端环境（iOS / iPadOS / Android）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
-                    : "No Terminal (iOS / iPadOS / Android) — Run Unverified (separated from verified board)"
+                    ? "无终端环境（iOS / iPadOS / Android / 鸿蒙等）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
+                    : "No Terminal (iOS / iPadOS / Android / HarmonyOS) — Run Unverified (separated from verified board)"
                 }
               </button>
             `
@@ -769,6 +761,16 @@ function renderStudioBody() {
   `;
 }
 
+function getActiveProbeCommand() {
+  const p = state.probe;
+  const isWin = state.detected?.os?.family === "Windows";
+  const usePs1 = p.shellMode === "ps1" || (p.shellMode === "auto" && isWin);
+  return {
+    usePs1,
+    cmd: (usePs1 && p.command_win) ? p.command_win : p.command,
+  };
+}
+
 function renderProbePanel() {
   const p = state.probe;
   if (p.status === "verified" && p.session) {
@@ -780,14 +782,15 @@ function renderProbePanel() {
         <div class="probe-head">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验通过 · 不可篡改" : "✓ Terminal Hardware Verified"}</span>
+            ${platformBadgeHtml(res, osI, hwI, state.lang)}
             <strong class="mono" style="font-size:13px">${escapeHtml(res.soc_id || "UNKNOWN")}</strong>
             <span style="font-size:12.5px;color:var(--text-secondary)">${escapeHtml(state.lang === "zh" ? res.device_name_zh || res.device_name : res.device_name || "")}</span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-reverify-probe">${state.lang === "zh" ? "重新核验" : "Re-verify"}</button>
         </div>
         <div class="probe-meta mono">
-          <span>${escapeHtml(osI.family || "")} ${escapeHtml(osI.version || "")} · ${osI.page_size_bytes === 16384 ? "16K" : "4K"}</span>
-          <span>${hwI.cpu_cores || "?"}C / ${Math.round((hwI.ram_mb || 0) / 1024)}G</span>
+          <span>${escapeHtml(osI.family || "")} ${escapeHtml(osI.version || "")}${hwI.arch ? ` · ${escapeHtml(hwI.arch)}` : ""}</span>
+          <span>${hwI.cpu_cores || "?"}T / ${Math.round((hwI.ram_mb || 0) / 1024)}G</span>
           ${hwI.gpu_name ? `<span>GPU: ${escapeHtml(hwI.gpu_name)}</span>` : ""}
           <span>${escapeHtml(res.method || "")}</span>
         </div>
@@ -795,25 +798,34 @@ function renderProbePanel() {
     `;
   }
 
-  if (p.status === "listening" && p.command) {
+  if (p.status === "listening" && (p.command || p.command_win)) {
+    const { usePs1, cmd } = getActiveProbeCommand();
     return `
       <div class="probe-card probe-listening">
         <div class="probe-head">
-          <div style="display:flex;align-items:center;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="pulse-dot listening"></span>
             <strong style="font-size:13px">${state.lang === "zh" ? "正在监听终端回传真机硬件信息…" : "Listening for terminal hardware probe…"}</strong>
+            <div class="os-pills" style="margin-left:4px">
+              <button type="button" class="os-pill ${!usePs1 ? "active" : ""}" data-probe-shell="sh" style="height:24px;padding:0 9px;font-size:11px">macOS / Linux / Android</button>
+              <button type="button" class="os-pill ${usePs1 ? "active" : ""}" data-probe-shell="ps1" style="height:24px;padding:0 9px;font-size:11px">Windows PowerShell</button>
+            </div>
           </div>
           <div style="display:flex;gap:6px">
             <button type="button" class="btn btn-primary btn-sm" id="btn-copy-probe-cmd">${state.lang === "zh" ? "复制指令" : "Copy Command"}</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-probe">${state.lang === "zh" ? "取消" : "Cancel"}</button>
           </div>
         </div>
-        <code class="ioreg-cmd" style="margin-top:8px;user-select:all">${escapeHtml(p.command)}</code>
+        <code class="ioreg-cmd" style="margin-top:8px;user-select:all">${escapeHtml(cmd)}</code>
         <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted)">
           ${
-            state.lang === "zh"
-              ? "在 macOS 终端或 Android Termux / ADB Shell 粘贴执行上方指令（开源脚本、支持 IODeviceTree 与 Android getprop，约 0.4 秒），完成后本页面自动亮绿灯解锁跑分。"
-              : "Paste and run in UniXNU macOS Terminal or Android Termux / ADB Shell (~0.4s, reads IODeviceTree / Android getprop). This page auto-unlocks upon completion."
+            usePs1
+              ? (state.lang === "zh"
+                  ? "在 Windows PowerShell（支持 x64 与 WoA ARM64）粘贴回车即可，开源脚本自动读取真实 CPU/显卡/内存，完成后自动亮绿灯解锁跑分。"
+                  : "Paste and run in Windows PowerShell (supports x64 & Windows on ARM64). This page auto-unlocks upon completion.")
+              : (state.lang === "zh"
+                  ? "在 macOS（UniXNU / 白苹果 / 黑苹果）、Linux、Android Termux 或鸿蒙 Shell 粘贴执行，完成后自动亮绿灯解锁跑分。"
+                  : "Paste and run in macOS (UniXNU / Apple / Hackintosh), Linux, Android Termux, or HarmonyOS shell (~0.4s).")
           }
         </div>
       </div>
@@ -1010,10 +1022,10 @@ function renderLeaderboardRows() {
                         : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                     }
                     ${versionBadgeHtml(item.bench_version, item.client_version, data.current_version || BENCH_VERSION)}
-                    ${item.soc && item.soc.is_unixnu === false && item.os?.family !== "Android" ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
-                    <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
-                    ${osBadgeHtml(item.os)}
-                    ${pageBadgeHtml(item.os.page_size_bytes)}
+                    ${platformBadgeHtml(item.soc, item.os, item.device, state.lang)}
+                    <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">${["Intel", "AMD"].includes(item.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(item.soc.id)}</span>
+                    ${osBadgeHtml(item.os, state.lang)}
+                    ${["macOS", "iPadOS", "iOS"].includes(item.os?.family) ? pageBadgeHtml(item.os.page_size_bytes) : ""}
                     ${gpuBackendBadgeHtml(item.device.gpu_backend)}
                     ${adaptationPillHtml(item.adaptation, item.scores.has_gpu)}
                   </div>
@@ -1056,7 +1068,7 @@ function renderAuthSlot() {
       stopProbePolling();
       await api.logout().catch(() => {});
       state.auth = { ...state.auth, authenticated: false, user: null };
-      state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+      state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
       state.phase = "idle";
       state.lastResult = null;
       render();
@@ -1119,11 +1131,11 @@ function render() {
             </button>
           </div>
           <div class="os-pills">
-            ${["all", "macOS", "iPadOS", "iOS", "Android"]
+            ${["all", "macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux"]
               .map(
                 (os) => `
                   <button type="button" class="os-pill ${state.boardOs === os ? "active" : ""}" data-board-os="${os}">
-                    ${os === "all" ? L("allOs") : os}
+                    ${os === "all" ? L("allOs") : (os === "HarmonyOS" && state.lang === "zh" ? "鸿蒙" : os)}
                   </button>`
               )
               .join("")}
@@ -1205,13 +1217,20 @@ function bindEvents() {
   appEl.querySelector("#btn-reverify-probe")?.addEventListener("click", startProbeSession);
   appEl.querySelector("#btn-start-unverified")?.addEventListener("click", startBenchmark);
   appEl.querySelector("#btn-cancel-probe")?.addEventListener("click", cancelProbeSession);
+  appEl.querySelectorAll("[data-probe-shell]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.probe.shellMode = btn.dataset.probeShell;
+      render();
+    });
+  });
   appEl.querySelector("#btn-copy-probe-cmd")?.addEventListener("click", async () => {
-    if (!state.probe.command) return;
+    const { cmd } = getActiveProbeCommand();
+    if (!cmd) return;
     try {
-      await navigator.clipboard.writeText(state.probe.command);
-      showToast(state.lang === "zh" ? "已复制终端核验指令，请在平板终端粘贴执行" : "Copied terminal probe command");
+      await navigator.clipboard.writeText(cmd);
+      showToast(state.lang === "zh" ? "已复制终端核验指令，请粘贴到终端回车执行" : "Copied terminal probe command");
     } catch {
-      showToast(state.probe.command);
+      showToast(cmd);
     }
   });
   appEl.querySelector("#btn-show-unverified-board")?.addEventListener("click", () => {
@@ -1274,21 +1293,12 @@ function bindEvents() {
 }
 
 async function startBenchmark() {
-  if (state.detected?.is_x86) {
-    showToast(state.lang === "zh" ? "不支持 x86 设备，仅允许 ARM64 设备运行跑分" : "x86 devices are not allowed");
-    return;
-  }
   if (!state.auth.authenticated) {
     triggerGithubLogin();
     return;
   }
   if (!state.detected) {
     state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
-  }
-  if (state.detected?.is_x86) {
-    render();
-    showToast(state.lang === "zh" ? "不支持 x86 设备，仅允许 ARM64 设备运行跑分" : "x86 devices are not allowed");
-    return;
   }
   // Server-side authorization & anti-cheat challenge ticket before running benchmark
   let ticketInfo = null;
@@ -1415,7 +1425,7 @@ async function publishResult() {
     // Single-use hardware attestation token is consumed upon submit -> require fresh probe for next run
     if (created.verified_hw) {
       stopProbePolling();
-      state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+      state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
     }
     if (created.integrity_status === "flagged") {
       showToast(state.lang === "zh" ? "成绩已记录但触发防作弊异常风控，待管理员审核后上榜" : "Score flagged for integrity review");
@@ -1504,10 +1514,10 @@ async function openRunModal(runId) {
                     : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
                 }
                 ${versionBadgeHtml(run.bench_version, run.client_version, state.boardData?.current_version || BENCH_VERSION)}
-                ${run.soc && run.soc.is_unixnu === false ? `<span class="badge badge-muted">${state.lang === "zh" ? "非 UniXNU / 原生设备" : "Stock Apple / Non-UniXNU"}</span>` : ""}
-                <span class="badge badge-soc">SoC: ${escapeHtml(run.soc.id)}</span>
-                ${osBadgeHtml(run.os)}
-                ${pageBadgeHtml(run.os.page_size_bytes)}
+                ${platformBadgeHtml(run.soc, run.os, run.device, state.lang)}
+                <span class="badge badge-soc">${["Intel", "AMD"].includes(run.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(run.soc.id)}</span>
+                ${osBadgeHtml(run.os, state.lang)}
+                ${["macOS", "iPadOS", "iOS"].includes(run.os?.family) ? pageBadgeHtml(run.os.page_size_bytes) : ""}
                 ${gpuBackendBadgeHtml(run.device.gpu_backend)}
                 <span class="badge badge-verified">${escapeHtml(run.soc.method)}</span>
               </div>
@@ -1579,7 +1589,7 @@ async function openRunModal(runId) {
 
           <div style="border-top:1px solid var(--border-hairline);padding-top:14px">
             <div class="field-label">${L("modalHardware")}</div>
-            ${renderClusterTopology(run.hardware?.cpu_clusters, run.device.cpu_cores)}
+            ${renderClusterTopology(run.hardware?.cpu_clusters, run.device.cpu_cores, run.device.arch || run.hardware?.arch)}
             ${
               compatList.length
                 ? `
@@ -1646,6 +1656,9 @@ function applyVerifiedProbeToDetected(session) {
     },
     hardware: {
       ...state.detected.hardware,
+      arch: pHw.arch || state.detected.hardware.arch,
+      cpu_brand: pHw.cpu_brand || state.detected.hardware.cpu_brand || "",
+      is_hackintosh: Boolean(pHw.is_hackintosh || state.detected.hardware.is_hackintosh),
       dt_compatible: pHw.dt_compatible || [],
       dt_model: pHw.dt_model || "",
       cpu_compatibles: pHw.cpu_compatibles || [],
@@ -1673,7 +1686,7 @@ function stopProbePolling() {
 
 function cancelProbeSession() {
   stopProbePolling();
-  state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+  state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
   render();
 }
 
@@ -1689,13 +1702,16 @@ async function startProbeSession() {
       status: "listening",
       token: created.token,
       command: created.command,
+      command_win: created.command_win || "",
+      shellMode: "auto",
       expires_at: created.expires_at,
       session: null,
     };
     render();
     try {
-      await navigator.clipboard.writeText(created.command);
-      showToast(state.lang === "zh" ? "已启动监听并自动复制终端指令，请在终端粘贴回车" : "Listening & copied probe command to clipboard");
+      const { cmd } = getActiveProbeCommand();
+      await navigator.clipboard.writeText(cmd);
+      showToast(state.lang === "zh" ? "已启动监听并自动复制终端指令，请粘贴到终端回车执行" : "Listening & copied probe command to clipboard");
     } catch {}
 
     state.probePollTimer = setInterval(async () => {
@@ -1723,7 +1739,7 @@ async function startProbeSession() {
       } catch (err) {
         if (err.status === 404) {
           stopProbePolling();
-          state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+          state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
           showToast(state.lang === "zh" ? "核验会话已过期，请重新生成指令" : "Probe session expired");
           render();
         }

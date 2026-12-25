@@ -2,13 +2,13 @@
 
 [English README](./README.md)
 
-**UniXNU-Bench** 是专为 [UniXNU](https://github.com/UniXNU/UniXNU) 生态（非苹果 ARM64 手机/平板通过 UEFI 运行 **macOS / iPadOS / iOS**）打造的开源硬件跑分与移植适配体检平台。
+**UniXNU-Bench** 是脱胎于 [UniXNU](https://github.com/UniXNU/UniXNU) 生态的开源跨平台硬件跑分与真机核验榜单 —— **不限架构与系统**，全面支持 **UniXNU、白苹果、黑苹果（Hackintosh）、iPadOS / iOS、安卓、鸿蒙（HarmonyOS）、Windows（x64 与 WoA ARM64）与 Linux**，硬件能跑多少分就多少分。
 
 ## 核心特性
 
 - **零假数据 + GitHub OAuth 强校验**：启动即为 100% 纯净空白真实榜单；用户必须通过 **GitHub OAuth** 登录后才能运行跑分并上传成绩，自动绑定真实 GitHub 头像与 `@用户名`（原生客户端可通过 `--github-token` 或 `GITHUB_TOKEN` 鉴权上传）。
 - **25–26 项真实压力测试 + 6 项苹果生态适配红绿灯**：覆盖 CPU 单核（含内联真 WASM、AES-256-GCM + SHA-256）、CPU 多核（含 3 波稳态/降频测试）、内存与 4 级缓存阶梯延迟（L1/L2/L3/DRAM）、持久化存储 I/O、音频 DSP、Metal/GL 着色器 PSO 编译、3D SDF 光线步进、15 万三角形网格、CoreAnimation/VSync 帧抖动与 WebGPU Compute。未适配 Metal 或软件回退将真实扣分并标红。
-- **跨三端真实 SoC 还原**：绕过苹果系统伪装型号，通过 `IODeviceTree:/ compatible` + `UniXNU/devices.toml`（已同步 **211** 款机型 / **73** 款 SoC）+ WebGL/WebGPU 渲染器精准识别真芯。
+- **全平台真机核验脚本（`/probe.sh` & `/probe.ps1`）**：支持 UniXNU `IODeviceTree:/ compatible` + `UniXNU/devices.toml`（已同步 **211** 款机型 / **73** 款 SoC）、白苹果 / 黑苹果 OpenCore 检测、Android `getprop`、鸿蒙 `param get`、Windows PowerShell WMI（x64 & WoA）与 Linux `/proc/cpuinfo`。
 - **原生 Apple 框架客户端源码**：[`client/unixnu_bench_native.mm`](./client/unixnu_bench_native.mm) 直调 `Metal.framework`、`IOSurface`、`Accelerate`、`CommonCrypto`、`VideoToolbox` 与 `IODeviceTree`。
 
 ## 配置 GitHub OAuth 并部署

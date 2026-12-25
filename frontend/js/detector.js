@@ -5,12 +5,18 @@
 
 import { api } from "./api.js";
 
-function detectOsFromBrowser() {
+function detectOsFromBrowser(uaHints) {
   const ua = navigator.userAgent || "";
   const plat = navigator.platform || "";
+  const hintPlat = (uaHints?.platform || "").toLowerCase();
   const touch = navigator.maxTouchPoints || 0;
 
-  if (/Android/i.test(ua)) {
+  // HarmonyOS / OpenHarmony (check before Android/Linux since some HarmonyOS UAs include Android/Linux tokens)
+  if (/OpenHarmony|HarmonyOS|ArkWeb/i.test(ua)) {
+    const m = ua.match(/(?:OpenHarmony|HarmonyOS)[\/\s]+(\d+(?:\.\d+)?)/i);
+    return { family: "HarmonyOS", version: m ? m[1] : "" };
+  }
+  if (/Android/i.test(ua) || hintPlat === "android") {
     const m = ua.match(/Android\s+(\d+(?:\.\d+)?)/i);
     return { family: "Android", version: m ? m[1] : "" };
   }
@@ -22,9 +28,22 @@ function detectOsFromBrowser() {
     const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
     return { family: "iOS", version: m ? m[1].replace(/_/g, ".") : "" };
   }
-  if (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(plat)) {
+  if (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(plat) || hintPlat === "macos") {
     const m = ua.match(/Mac OS X\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
     return { family: "macOS", version: m ? m[1].replace(/_/g, ".") : "" };
+  }
+  if (/Windows NT|Win64|Win32/i.test(ua) || /^Win/i.test(plat) || hintPlat === "windows") {
+    const pvMajor = parseInt((uaHints?.platformVersion || "").split(".")[0], 10);
+    let ver = "";
+    if (!Number.isNaN(pvMajor) && pvMajor >= 13) ver = "11";
+    else if (!Number.isNaN(pvMajor) && pvMajor >= 1) ver = "10";
+    else if (/Windows NT 10\.0/i.test(ua)) ver = "10/11";
+    else if (/Windows NT 6\.3/i.test(ua)) ver = "8.1";
+    else if (/Windows NT 6\.1/i.test(ua)) ver = "7";
+    return { family: "Windows", version: ver };
+  }
+  if (/Linux|X11|CrOS/i.test(ua) || /Linux/i.test(plat) || hintPlat === "linux") {
+    return { family: "Linux", version: "" };
   }
   return { family: "Other", version: "" };
 }
@@ -34,36 +53,34 @@ function detectArchFromBrowser(uaHints, gpuRenderer, osFamily) {
   const plat = navigator.platform || "";
   const hintArch = (uaHints?.architecture || "").toLowerCase();
 
-  if (hintArch === "x86" || hintArch === "x86_64" || hintArch === "amd64") {
-    return { arch: "x86_64", isX86: true, reason: `User-Agent Client Hints (${hintArch})` };
-  }
   if (hintArch === "arm" || hintArch === "arm64") {
-    return { arch: "arm64", isX86: false, reason: "" };
+    return { arch: "arm64" };
   }
 
   const gpuLow = (gpuRenderer || "").toLowerCase();
-  // ARM64 SoC GPUs (including Qualcomm Adreno Direct3D11 on Windows on ARM64!) are always ARM64
-  const isArmGpu = /(?:qualcomm|adreno|mali[\s\-]*[gt]|immortalis|xclipse|powervr|apple\s+(?:m\d|a\d|gpu)|agxmetal|nativeadrenometal|baldurnativemetal)/i.test(gpuLow);
+  const isArmGpu = /(?:qualcomm|adreno|mali[\s\-]*[gt]|immortalis|xclipse|maleoon|kirin|powervr|apple\s+(?:m\d|a\d)|agxmetal|nativeadrenometal|baldurnativemetal)/i.test(gpuLow);
   if (isArmGpu) {
-    return { arch: "arm64", isX86: false, reason: "" };
+    return { arch: "arm64" };
   }
 
-  if (/(?:nvidia\s+(?:geforce|rtx|gtx|quadro)|intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)/i.test(gpuLow)) {
-    return { arch: "x86_64", isX86: true, reason: `Desktop x86 GPU (${gpuRenderer.slice(0, 48)})` };
+  if (hintArch === "x86" || hintArch === "x86_64" || hintArch === "amd64") {
+    return { arch: "x86_64" };
   }
 
-  // Note: macOS ARM64 Safari freezes "Intel Mac OS X" / "MacIntel" in UA — NEVER treat that alone as x86!
-  const explicitArmUa = /\b(?:arm64|aarch64|armv8|armv9)\b/i.test(ua) || /\b(?:arm64|aarch64)\b/i.test(plat);
-  if (explicitArmUa) {
-    return { arch: "arm64", isX86: false, reason: "" };
+  if (/(?:nvidia\s+(?:geforce|rtx|gtx|quadro)|intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)|amd\s+radeon|radeon\s+rx|mesa\s+intel)/i.test(gpuLow)) {
+    return { arch: "x86_64" };
   }
-  if (/\b(?:windows nt|win64|wow64|x86_64|amd64|i686|i386)\b/i.test(ua) || /\b(?:win32|win64|x86_64|i686|i386)\b/i.test(plat)) {
-    return { arch: "x86_64", isX86: true, reason: `Browser Platform (${plat || "Windows/x86"})` };
+
+  if (/\b(?:arm64|aarch64|armv8|armv9)\b/i.test(ua) || /\b(?:arm64|aarch64)\b/i.test(plat)) {
+    return { arch: "arm64" };
   }
-  if (osFamily === "Android" && /\b(?:x86_64|x86|i686)\b/i.test(ua)) {
-    return { arch: "x86_64", isX86: true, reason: "Android x86 Emulator" };
+  if (/\b(?:win64|wow64|x86_64|amd64|i686|i386)\b/i.test(ua) || /\b(?:win32|win64|x86_64|i686|i386)\b/i.test(plat)) {
+    return { arch: "x86_64" };
   }
-  return { arch: "arm64", isX86: false, reason: "" };
+  if (["iOS", "iPadOS", "Android", "HarmonyOS"].includes(osFamily)) {
+    return { arch: "arm64" };
+  }
+  return { arch: "" };
 }
 
 async function detectUaHints() {
@@ -316,15 +333,16 @@ async function tryLocalUniXNUProbe(browserOsFamily) {
 }
 
 export async function detectHardware(overrides = {}) {
-  const browserOs = detectOsFromBrowser();
+  const initialOs = detectOsFromBrowser(null);
   const [localProbe, uaHints, webgpu, codecs, dispStorage] = await Promise.all([
-    tryLocalUniXNUProbe(browserOs.family),
+    tryLocalUniXNUProbe(initialOs.family),
     detectUaHints(),
     detectWebGPUFull(),
     detectVideoCodecs(),
     detectDisplayAndStorage(),
   ]);
 
+  const browserOs = detectOsFromBrowser(uaHints);
   const webgl = detectWebGLFull();
   const wasm = detectWasmCapabilities();
 
@@ -341,10 +359,10 @@ export async function detectHardware(overrides = {}) {
       }
     : {
         family: overrides.os_family || browserOs.family,
-        version: browserOs.version || uaHints?.platformVersion || "",
+        version: browserOs.version || (browserOs.family === "Windows" ? "" : uaHints?.platformVersion || ""),
         build: "",
         kernel_version: "",
-        page_size_bytes: browserOs.family === "macOS" ? 4096 : 16384,
+        page_size_bytes: ["iOS", "iPadOS"].includes(browserOs.family) ? 16384 : 4096,
         spoofed_model: "",
       };
 
@@ -402,6 +420,7 @@ export async function detectHardware(overrides = {}) {
       soc_hint: overrides.soc_hint || "",
       kernel_version: os.kernel_version,
       page_size_bytes: os.page_size_bytes,
+      arch: hardware.arch,
       claimed_soc: hardware.claimed_soc,
       claimed_device: hardware.claimed_device,
     });
@@ -429,8 +448,6 @@ export async function detectHardware(overrides = {}) {
 
   return {
     source,
-    is_x86: archInfo.isX86,
-    x86_reason: archInfo.reason,
     os,
     hardware,
     capabilities,

@@ -1292,16 +1292,34 @@
   border-color: #bfe8ce;
 }
 
-.x86-block-box {
-  max-width: 560px;
-  padding: 14px 18px;
-  border-radius: var(--radius-md);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  color: var(--danger-text);
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: center;
+.badge-harmony {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.badge-windows {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.badge-linux {
+  background: #fefce8;
+  color: #a16207;
+  border-color: #fde68a;
+}
+
+.badge-hackintosh {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+
+.badge-woa {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
 }
 
 .badge-soc {

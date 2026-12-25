@@ -324,64 +324,158 @@ def test_new_github_account_gate(client: TestClient, monkeypatch: pytest.MonkeyP
     assert r.status_code == 403
 
 
-def test_x86_blocked_and_android_arm64_supported(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_open_cross_platform_x86_hackintosh_woa_harmony_android_linux(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     _login_user(client, monkeypatch)
 
-    # 1. Windows/x86/Desktop GPU blocked on bench/start (403)
-    assert (
-        client.post(
-            "/api/v1/bench/start",
-            json={"mode": "overall", "arch": "x86_64"},
-        ).status_code
-        == 403
-    )
-    assert (
-        client.post(
-            "/api/v1/bench/start",
-            json={"mode": "overall"},
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"},
-        ).status_code
-        == 403
-    )
-    assert (
-        client.post(
-            "/api/v1/bench/start",
-            json={"mode": "overall", "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)"},
-        ).status_code
-        == 403
-    )
+    # 1. x86_64 Windows + RTX 4090, WoA Adreno 732, HarmonyOS, Linux, macOS Safari ALL allowed (200)!
+    for body, ua in [
+        ({"mode": "overall", "arch": "x86_64", "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)", "os_family": "Windows"},
+         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"),
+        ({"mode": "overall", "arch": "arm64", "gpu_renderer": "ANGLE (Qualcomm, Adreno 732 (0x32333730) Direct3D11 vs_5_0 ps_5_0, D3D11)", "os_family": "Windows"},
+         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"),
+        ({"mode": "overall", "arch": "arm64", "gpu_renderer": "Maleoon 920", "os_family": "HarmonyOS"},
+         "Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 ArkWeb/4.1"),
+        ({"mode": "overall", "arch": "arm64", "gpu_renderer": "Apple GPU", "os_family": "macOS"},
+         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"),
+    ]:
+        r = client.post("/api/v1/bench/start", json=body, headers={"User-Agent": ua})
+        assert r.status_code == 200
 
-    # 2. macOS ARM64 Safari frozen "Intel Mac OS X" UA MUST be allowed (200)
-    r_safari = client.post(
-        "/api/v1/bench/start",
-        json={"mode": "overall", "arch": "arm64", "gpu_renderer": "Apple GPU", "os_family": "macOS"},
-        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"},
-    )
-    assert r_safari.status_code == 200
+    # 2. Windows PowerShell probe script served & returns both shell + ps1 commands
+    ps1 = client.get("/probe.ps1")
+    assert ps1.status_code == 200
+    assert "Win32_Processor" in ps1.text
+    ps_win = client.post("/api/v1/probe/session").json()
+    assert "probe.ps1" in ps_win["command_win"]
 
-    # 2b. Windows on ARM64 (WoA) with Qualcomm Adreno 732 Direct3D11 MUST be allowed (200)
-    r_woa = client.post(
-        "/api/v1/bench/start",
-        json={
-            "mode": "overall",
-            "arch": "arm64",
-            "gpu_renderer": "ANGLE (Qualcomm, Adreno 732 (0x32333730) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-            "os_family": "Other",
-        },
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0"},
-    )
-    assert r_woa.status_code == 200
-
-    # 3. x86_64 terminal probe rejected (403)
-    ps_x86 = client.post("/api/v1/probe/session").json()
-    rep_x86 = client.post(
-        f"/api/v1/probe/session/{ps_x86['token']}/report",
-        content=b"===ARCH===\nx86_64\n===UNAME===\nLinux host 6.8.0 x86_64 GNU/Linux\n",
+    # 2a. Windows x64 (Ryzen 9 9950X + RTX 4090) probe verified cleanly
+    win_x64_probe = """===WINDOWS_INFO===
+arch=x86_64
+os_caption=Microsoft Windows 11 Pro
+os_version=10.0.26100
+os_build=26100
+cpu_name=AMD Ryzen 9 9950X 16-Core Processor
+cpu_cores=32
+ram_mb=65536
+gpu_name=NVIDIA GeForce RTX 4090
+manufacturer=ASUS
+model=ROG STRIX X870E
+"""
+    rep_win_x64 = client.post(
+        f"/api/v1/probe/session/{ps_win['token']}/report",
+        content=win_x64_probe.encode("utf-8"),
         headers={"Content-Type": "text/plain"},
     )
-    assert rep_x86.status_code == 403
+    assert rep_win_x64.status_code == 200
+    assert rep_win_x64.json()["soc_id"] == "Ryzen 9 9950X"
+    assert rep_win_x64.json()["os"] == "Windows 11"
 
-    # 4. Android ARM64 Termux/ADB probe supported and resolves SM8850P / baldur cleanly
+    # 2b. Windows on ARM64 (WoA Snapdragon 7+ Gen 3 / Adreno 732) probe verified cleanly
+    ps_woa = client.post("/api/v1/probe/session").json()
+    woa_probe = """===WINDOWS_INFO===
+arch=arm64
+os_caption=Microsoft Windows 11 Home
+os_version=10.0.26100
+os_build=26100
+cpu_name=Snapdragon(R) 7+ Gen 3
+cpu_cores=8
+ram_mb=8192
+gpu_name=Qualcomm Adreno 732 GPU
+manufacturer=Xiaomi
+model=Xiaomi Pad 7 (uke)
+"""
+    rep_woa = client.post(
+        f"/api/v1/probe/session/{ps_woa['token']}/report",
+        content=woa_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_woa.status_code == 200
+    assert rep_woa.json()["soc_id"] == "SM7675"
+    assert rep_woa.json()["os"] == "Windows 11"
+
+    # 3. Hackintosh (macOS x86_64 + OpenCore + Core i9-14900K) probe verified cleanly
+    ps_hack = client.post("/api/v1/probe/session").json()
+    hack_probe = """===ARCH===
+x86_64
+===UNAME===
+Darwin hackmac.local 24.1.0 Darwin Kernel Version 24.1.0: RELEASE_X86_64 x86_64
+===SW_VERS===
+ProductName:\tmacOS
+ProductVersion:\t15.1
+BuildVersion:\t24B83
+===SYSCTL===
+hw.physicalcpu: 24
+hw.logicalcpu: 32
+hw.memsize: 68719476736
+hw.pagesize: 4096
+machdep.cpu.brand_string: Intel(R) Core(TM) i9-14900K
+hw.model: MacPro7,1
+===HACKINTOSH===
+4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version\tREL-102-2024-11-04
+as.vit9696.Lilu (1.6.9)
+as.vit9696.VirtualSMC (1.3.4)
+"""
+    rep_hack = client.post(
+        f"/api/v1/probe/session/{ps_hack['token']}/report",
+        content=hack_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_hack.status_code == 200
+    assert rep_hack.json()["soc_id"] == "Core i9-14900K"
+    assert rep_hack.json()["is_unixnu"] is False
+
+    # 4. HarmonyOS probe verified cleanly
+    ps_hm = client.post("/api/v1/probe/session").json()
+    hm_probe = """===ARCH===
+aarch64
+===HARMONY_PROPS===
+const.ohos.fullname=OpenHarmony-5.0.1.115
+const.product.brand=HUAWEI
+const.product.model=Mate 70 Pro
+const.product.hardwareversion=Kirin9020
+const.product.cpu.abilist=arm64-v8a
+===LINUX_CORES===
+12
+===LINUX_MEM_KB===
+12582912
+"""
+    rep_hm = client.post(
+        f"/api/v1/probe/session/{ps_hm['token']}/report",
+        content=hm_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_hm.status_code == 200
+    assert rep_hm.json()["os"] == "HarmonyOS 5.0.1"
+    assert "KIRIN9020" in rep_hm.json()["soc_id"].upper()
+
+    # 5. Linux x86_64 probe verified cleanly
+    ps_lin = client.post("/api/v1/probe/session").json()
+    lin_probe = """===ARCH===
+x86_64
+===UNAME===
+Linux workstation 6.11.0 x86_64 GNU/Linux
+===LINUX_OS===
+PRETTY_NAME="Arch Linux"
+VERSION_ID="rolling"
+===LINUX_CPUINFO===
+model name\t: AMD Ryzen 7 7800X3D 8-Core Processor
+===LINUX_GPU===
+01:00.0 VGA compatible controller: AMD Radeon RX 7900 XTX
+===LINUX_CORES===
+16
+===LINUX_MEM_KB===
+33554432
+"""
+    rep_lin = client.post(
+        f"/api/v1/probe/session/{ps_lin['token']}/report",
+        content=lin_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_lin.status_code == 200
+    assert rep_lin.json()["soc_id"] == "Ryzen 7 7800X3D"
+    assert rep_lin.json()["os"].startswith("Linux")
+
+    # 6. Android ARM64 Termux/ADB probe supported and resolves SM8850P / baldur cleanly
     ps_and = client.post("/api/v1/probe/session").json()
     android_probe = """===ARCH===
 aarch64
@@ -415,6 +509,7 @@ ro.product.cpu.abi=arm64-v8a
 def test_soc_resolver_and_missing_metal_penalty() -> None:
     assert resolve_soc(SocResolveRequest(gpu_renderer="ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)")).soc_id == "SM8850"
     assert resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840")).soc_id == "SM8850"
+    assert resolve_soc(SocResolveRequest(gpu_renderer="Maleoon 920", os_family="HarmonyOS")).soc_id == "Kirin 9020"
 
     res_safari = resolve_soc(
         SocResolveRequest(
@@ -426,16 +521,20 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     )
     assert res_safari.soc_id == "SM8850P"
     assert res_safari.is_unixnu is True
+    assert res_safari.platform_type == "unixnu"
 
     res_win = resolve_soc(
         SocResolveRequest(
             gpu_renderer="ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)",
-            os_family="Other",
+            os_family="Windows",
+            arch="x86_64",
             board_hint="baldur",
             soc_hint="SM8850P",
         )
     )
-    assert res_win.soc_id == "UNKNOWN"
+    assert res_win.soc_id == "RTX 4090"
+    assert res_win.is_unixnu is False
+    assert res_win.platform_type == "windows_x64"
 
     res_ioreg = resolve_soc(
         SocResolveRequest(
@@ -450,6 +549,19 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     res_mac = resolve_soc(SocResolveRequest(gpu_renderer="AGXMetalG16X", os_family="macOS"))
     assert res_mac.soc_id == "Apple M4 Max"
     assert res_mac.is_unixnu is False
+    assert res_mac.platform_type == "apple_stock"
+
+    res_hack = resolve_soc(
+        SocResolveRequest(
+            cpu_brand="AMD Ryzen 9 7950X 16-Core Processor",
+            os_family="macOS",
+            arch="x86_64",
+            is_hackintosh=True,
+        )
+    )
+    assert res_hack.soc_id == "Ryzen 9 7950X"
+    assert res_hack.is_unixnu is False
+    assert res_hack.platform_type == "hackintosh"
 
     full = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=8000, cpu_cores=8, gpu_backend="NativeMetal")
     no_metal = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=None, cpu_cores=8, gpu_backend="None")

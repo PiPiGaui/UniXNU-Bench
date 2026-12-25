@@ -2,13 +2,13 @@
 
 [中文文档](./README.zh-CN.md)
 
-**UniXNU-Bench** is an open-source hardware benchmark and adaptation verification platform built for [UniXNU](https://github.com/UniXNU/UniXNU) — non-Apple ARM64 devices running **macOS**, **iPadOS**, and **iOS** through UEFI.
+**UniXNU-Bench** is an open-source, cross-platform hardware benchmark and verified leaderboard born out of [UniXNU](https://github.com/UniXNU/UniXNU) — open to **every architecture and OS**: **UniXNU**, **Apple Silicon & Intel Mac**, **Hackintosh**, **iPadOS / iOS**, **Android**, **HarmonyOS**, **Windows (x64 & WoA ARM64)**, and **Linux**.
 
 ## Highlights
 
 - **Zero Fake Data + GitHub OAuth Required**: Starts with a 100% clean leaderboard. Users must sign in via **GitHub OAuth** before starting benchmarks or submitting scores (native CLI uploads support `--github-token` / `GITHUB_TOKEN`).
 - **25–26 Real Workloads + 6-Subsystem Apple Adaptation Scorecard**: Benchmarks CPU Single/Multi (including native inline WASM, WebCrypto AES-256-GCM + SHA-256, 3-wave thermal stability), Memory + 4-Tier L1/L2/L3/DRAM Cache Staircase, Persistent Storage I/O, 48kHz Audio DSP, Metal/GL Shader PSO Compilation, 3D SDF Raymarching, 150K Triangle Mesh, CoreAnimation/VSync Frame Pacing, and WebGPU Compute. Missing Metal or software fallback applies a real penalty to the Overall score.
-- **Cross-OS Real SoC Identification**: Recovers true silicon identity via `IODeviceTree:/ compatible`, `UniXNU/devices.toml` (`211` boards / `73` SoCs), and WebGL/WebGPU renderers.
+- **Cross-Platform Hardware Attestation (`/probe.sh` & `/probe.ps1`)**: Recovers true hardware identity across `IODeviceTree:/ compatible`, `UniXNU/devices.toml` (`211` boards / `73` SoCs), OpenCore/Hackintosh markers, Android `getprop`, HarmonyOS `param get`, Windows CIM/WMI (x64 & WoA), Linux `/proc/cpuinfo`, and WebGL/WebGPU renderers.
 - **Native Apple Framework Client**: [`client/unixnu_bench_native.mm`](./client/unixnu_bench_native.mm) directly tests `Metal.framework`, `IOSurface`, `Accelerate`, `CommonCrypto`, `VideoToolbox`, and `IODeviceTree`.
 
 ## GitHub OAuth Setup & Deployment

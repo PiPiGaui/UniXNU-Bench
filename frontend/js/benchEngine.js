@@ -504,7 +504,7 @@ function geoMean(nums) {
   return Math.round(Math.exp(sumLog / valid.length));
 }
 
-function clampScore(val, max = 180000) {
+function clampScore(val, max = 2000000) {
   return Math.min(max, Math.max(80, Math.round(val)));
 }
 
@@ -979,7 +979,7 @@ async function gpuBenchPsoCompile(gl, signal) {
   if (compiled === 0) return null;
   const avgMs = Math.max(0.5, (performance.now() - start) / compiled);
   // Fast native Metal PSO compile (~2-8ms) scores ~10000+; slow broken translator (~80ms+) scores low!
-  const score = clampScore(95000 / Math.max(avgMs, 2.5));
+  const score = clampScore(95000 / Math.max(avgMs, 1.0));
   return { score, value: Number(avgMs.toFixed(1)), unit: "ms/PSO" };
 }
 
@@ -1081,7 +1081,7 @@ async function benchStorageIO(signal) {
       const sec = Math.max(0.02, (performance.now() - start) / 1000);
       await root.removeEntry("unixnu_bench_io.tmp").catch(() => {});
       const mbps = (SIZE * PASSES * 2 / (1024 * 1024)) / sec;
-      return { score: clampScore(mbps * 14, 40000), value: Number(mbps.toFixed(0)), unit: "MB/s (OPFS)" };
+      return { score: clampScore(mbps * 14, 200000), value: Number(mbps.toFixed(0)), unit: "MB/s (OPFS)" };
     }
   } catch (err) {
     if (err?.name === "AbortError") throw err;
@@ -1113,7 +1113,7 @@ async function benchStorageIO(signal) {
     });
     const sec = Math.max(0.02, (performance.now() - start) / 1000);
     const mbps = (SIZE * 2 / (1024 * 1024)) / sec;
-    return { score: clampScore(mbps * 16, 40000), value: Number(mbps.toFixed(0)), unit: "MB/s (IDB)" };
+    return { score: clampScore(mbps * 16, 200000), value: Number(mbps.toFixed(0)), unit: "MB/s (IDB)" };
   } catch {
     return { score: 400, value: 0, unit: "MB/s (Blocked)" };
   }
@@ -1153,7 +1153,7 @@ async function benchAudioDsp(signal) {
   const sec = Math.max(0.01, (performance.now() - start) / 1000);
   const realtimeX = durationSec / sec;
   const peak = rendered.getChannelData(0)[1024] || 0;
-  return { score: clampScore(realtimeX * 68, 40000), value: Number(realtimeX.toFixed(1)), unit: "x RT (48kHz)", checksum: peak };
+  return { score: clampScore(realtimeX * 68, 200000), value: Number(realtimeX.toFixed(1)), unit: "x RT (48kHz)", checksum: peak };
 }
 
 export function computeLocalAdaptation({ scores, diagnostics, capabilities, gpuName, gpuBackend, cpuCores }) {
@@ -1268,7 +1268,7 @@ async function computeSequentialProof(nonce, iters = 3000, signal) {
  */
 export async function executeBenchmark(mode, opts) {
   const { cores, getGpuCanvas, onProgress, onStepDone, challenge, signal, capabilities, gpuName, gpuBackend } = opts;
-  const workers = Math.min(24, Math.max(1, cores || navigator.hardwareConcurrency || 4));
+  const workers = Math.min(64, Math.max(1, cores || navigator.hardwareConcurrency || 4));
   const hasWebGPU = Boolean(navigator.gpu?.requestAdapter);
 
   const plan = [];
@@ -1349,28 +1349,28 @@ export async function executeBenchmark(mode, opts) {
 
       let metric = null;
 
-      // ---- CPU SINGLE (3.0–3.2s each to test XNU prime-core pinning & boost sustain) ----
+      // ---- CPU SINGLE (3.0–3.2s each to test prime-core pinning & boost sustain) ----
       if (step.key === "cpu_int_sieve") {
         const r = await runWorker("int_sieve", 3000, signal);
-        metric = { score: clampScore(r.mops * 1.4, 50000), value: Number(r.mops.toFixed(1)), unit: "MOPS" };
+        metric = { score: clampScore(r.mops * 1.4, 500000), value: Number(r.mops.toFixed(1)), unit: "MOPS" };
       } else if (step.key === "cpu_fp64_gemm") {
         const r = await runWorker("fp64_gemm", 3200, signal);
-        metric = { score: clampScore(r.gflops * 1680, 50000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
+        metric = { score: clampScore(r.gflops * 1680, 500000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
       } else if (step.key === "cpu_fp32_nbody") {
         const r = await runWorker("fp32_nbody", 3000, signal);
-        metric = { score: clampScore(r.gflops * 580, 50000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
+        metric = { score: clampScore(r.gflops * 580, 500000), value: Number(r.gflops.toFixed(2)), unit: "GFLOPS" };
       } else if (step.key === "cpu_wasm_native") {
         const r = await runWorker("wasm_native", 3000, signal);
-        metric = { score: clampScore(r.mops * 0.46, 50000), value: Number(r.mops.toFixed(0)), unit: r.usedWasm ? "MOPS (WASM)" : "MOPS" };
+        metric = { score: clampScore(r.mops * 0.46, 500000), value: Number(r.mops.toFixed(0)), unit: r.usedWasm ? "MOPS (WASM)" : "MOPS" };
       } else if (step.key === "cpu_crypto_aes_sha") {
         const r = await runWorker("crypto", 3200, signal);
-        metric = { score: clampScore(r.mbps * 1.8, 50000), value: Number(r.mbps.toFixed(0)), unit: "MB/s" };
+        metric = { score: clampScore(r.mbps * 1.8, 500000), value: Number(r.mbps.toFixed(0)), unit: "MB/s" };
       } else if (step.key === "cpu_compress_json") {
         const r = await runWorker("compress_json", 3000, signal);
-        metric = { score: clampScore(r.mbps * 4.9, 50000), value: Number(r.mbps.toFixed(1)), unit: "MB/s" };
+        metric = { score: clampScore(r.mbps * 4.9, 500000), value: Number(r.mbps.toFixed(1)), unit: "MB/s" };
       } else if (step.key === "cpu_raytrace_1t") {
         const r = await runWorker("raytrace", 3200, signal);
-        metric = { score: clampScore(r.mrays * 105, 50000), value: Number(r.mrays.toFixed(2)), unit: "MRays/s" };
+        metric = { score: clampScore(r.mrays * 105, 500000), value: Number(r.mrays.toFixed(2)), unit: "MRays/s" };
       }
 
       // ---- CPU MULTI & SCHEDULER (3.6s each + 5-wave 12.5s sustained stress) ----
@@ -1423,23 +1423,23 @@ export async function executeBenchmark(mode, opts) {
       // ---- MEMORY, CACHE & I/O (3.0–3.6s each) ----
       else if (step.key === "mem_seq_read") {
         const r = await runWorker("mem_read", 3000, signal);
-        metric = { score: clampScore(r.gbs * 185, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
+        metric = { score: clampScore(r.gbs * 185, 500000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_seq_write") {
         const r = await runWorker("mem_write", 3000, signal);
-        metric = { score: clampScore(r.gbs * 165, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
+        metric = { score: clampScore(r.gbs * 165, 500000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_stream_triad") {
         const r = await runWorker("mem_triad", 3200, signal);
-        metric = { score: clampScore(r.gbs * 210, 100000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
+        metric = { score: clampScore(r.gbs * 210, 500000), value: Number(r.gbs.toFixed(1)), unit: "GB/s" };
       } else if (step.key === "mem_cache_staircase") {
         const r = await runWorker("cache_staircase", 3600, signal);
         diagnostics.cacheStaircase = r;
-        const dramScore = clampScore(420000 / Math.max(r.dram_32m, 14), 100000);
+        const dramScore = clampScore(420000 / Math.max(r.dram_32m, 5), 500000);
         metric = { score: dramScore, value: r.dram_32m, unit: "ns (32M DRAM)" };
       } else if (step.key === "mem_multi_bw") {
-        const mw = Math.min(8, Math.max(2, workers));
+        const mw = Math.min(16, Math.max(2, workers));
         const rs = await runParallelWorkers("mem_triad", mw, 3400, signal);
         const total = rs.reduce((s, r) => s + r.gbs, 0);
-        metric = { score: clampScore(total * 85, 100000), value: Number(total.toFixed(1)), unit: `GB/s (${mw}T)` };
+        metric = { score: clampScore(total * 85, 500000), value: Number(total.toFixed(1)), unit: `GB/s (${mw}T)` };
       } else if (step.key === "apple_storage_io") {
         metric = await benchStorageIO(signal);
       } else if (step.key === "apple_audio_dsp") {

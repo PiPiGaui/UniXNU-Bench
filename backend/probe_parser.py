@@ -1,4 +1,4 @@
-"""Parser for raw terminal probe output (`probe.sh`) across UniXNU macOS / iPadOS / iOS / Linux."""
+"""Parser for raw terminal probe output (`probe.sh` & `probe.ps1`) across UniXNU, macOS/Hackintosh, iOS/iPadOS, Android, HarmonyOS, Windows/WoA, and Linux."""
 
 from __future__ import annotations
 
@@ -103,20 +103,32 @@ def _parse_sw_vers(text: str, plist_text: str) -> tuple[str, str, str]:
     return name, ver, build
 
 
-def _parse_android_props(text: str) -> dict[str, str]:
+def _parse_kv_lines(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for line in text.splitlines():
         if "=" not in line:
             continue
         k, v = line.split("=", 1)
         key = k.strip().lower()
-        val = v.strip()
+        val = v.strip().strip('"').strip("'")
         if key and val:
             out[key] = val
     return out
 
 
-def _infer_os_family(product_name: str, spoofed_model: str, uname_text: str, android_props: dict[str, str]) -> OsFamily:
+def _infer_os_family(
+    product_name: str,
+    spoofed_model: str,
+    uname_text: str,
+    android_props: dict[str, str],
+    harmony_props: dict[str, str],
+    win_info: dict[str, str],
+    linux_os: dict[str, str],
+) -> OsFamily:
+    if win_info:
+        return "Windows"
+    if harmony_props.get("const.ohos.fullname") or harmony_props.get("const.product.software.version") or "harmony" in (android_props.get("ro.build.display.id", "").lower()):
+        return "HarmonyOS"
     if android_props.get("ro.build.version.release") or "android" in uname_text.lower():
         return "Android"
     pn = product_name.lower()
@@ -128,6 +140,8 @@ def _infer_os_family(product_name: str, spoofed_model: str, uname_text: str, and
         return "iOS"
     if "macos" in pn or "mac os" in pn or sm.startswith("mac") or "darwin" in un:
         return "macOS"
+    if "linux" in un or linux_os:
+        return "Linux"
     return "Other"
 
 
@@ -147,12 +161,21 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
 
     sysctl_map = _parse_sysctl_block(sec.get("SYSCTL", ""))
     sysctl_arm = _parse_sysctl_block(sec.get("SYSCTL_ARM", ""))
-    android_props = _parse_android_props(sec.get("ANDROID_PROPS", ""))
+    android_props = _parse_kv_lines(sec.get("ANDROID_PROPS", ""))
+    harmony_props = _parse_kv_lines(sec.get("HARMONY_PROPS", ""))
+    win_info = _parse_kv_lines(sec.get("WINDOWS_INFO", ""))
+    linux_os = _parse_kv_lines(sec.get("LINUX_OS", ""))
+    hackintosh_raw = sec.get("HACKINTOSH", "")
+    linux_cpuinfo = sec.get("LINUX_CPUINFO", "")
+    linux_gpu = sec.get("LINUX_GPU", "").strip()
     uname_text = sec.get("UNAME", "")
     arch_raw = (
-        sec.get("ARCH", "").strip().splitlines()[0]
-        if sec.get("ARCH", "").strip()
-        else (android_props.get("ro.product.cpu.abi") or sysctl_map.get("hw.machine") or "")
+        win_info.get("arch")
+        or (sec.get("ARCH", "").strip().splitlines()[0] if sec.get("ARCH", "").strip() else "")
+        or android_props.get("ro.product.cpu.abi")
+        or harmony_props.get("const.product.cpu.abilist", "").split(",")[0]
+        or sysctl_map.get("hw.machine")
+        or ""
     ).strip()
     prod_name, prod_ver, prod_build = _parse_sw_vers(
         sec.get("SW_VERS", ""),
@@ -197,6 +220,19 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
             prefix = "qcom" if low_soc.startswith(("sm", "sdm", "msm", "qcs")) else "mediatek" if low_soc.startswith("mt") else "samsung" if low_soc.startswith("exynos") else "soc"
             dt_compatible.append(f"{prefix},{low_soc}")
 
+    if harmony_props:
+        h_model = f"{harmony_props.get('const.product.brand', '')} {harmony_props.get('const.product.model', '')}".strip()
+        if not dt_model and h_model:
+            dt_model = h_model[:128]
+        h_hw = harmony_props.get("const.product.hardwareversion", "")
+        if h_hw and not any(h_hw.lower() in c.lower() for c in dt_compatible):
+            dt_compatible.append(f"hisilicon,{h_hw.lower()}")
+    if win_info:
+        w_mfg = win_info.get("manufacturer", "").strip()
+        w_mod = win_info.get("model", "").strip()
+        if not dt_model and (w_mfg or w_mod):
+            dt_model = (w_mod if w_mfg.lower() in w_mod.lower() else f"{w_mfg} {w_mod}").strip()[:128]
+
     # 2. Extract CPU cores, RAM, page size, kernel version, spoofed model
     def _int_val(val: str | int | None, default: int) -> int:
         try:
@@ -206,24 +242,27 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
 
     cpu_cores = _int_val(
         probe_json.get("cpu_cores")
+        or win_info.get("cpu_cores")
         or sysctl_map.get("hw.logicalcpu")
         or sysctl_map.get("hw.physicalcpu")
         or sysctl_map.get("hw.ncpu")
         or sec.get("LINUX_CORES"),
         8,
     )
-    cpu_cores = max(1, min(128, cpu_cores))
+    cpu_cores = max(1, min(256, cpu_cores))
 
     mem_bytes = _int_val(sysctl_map.get("hw.memsize"), 0)
     if probe_json.get("ram_mb"):
         ram_mb = _int_val(probe_json["ram_mb"], 8192)
+    elif win_info.get("ram_mb"):
+        ram_mb = _int_val(win_info["ram_mb"], 8192)
     elif mem_bytes > 0:
         ram_mb = max(512, round(mem_bytes / (1024 * 1024)))
     elif sec.get("LINUX_MEM_KB"):
         ram_mb = max(512, round(_int_val(sec["LINUX_MEM_KB"], 8388608) / 1024))
     else:
         ram_mb = 8192
-    ram_mb = max(512, min(524288, ram_mb))
+    ram_mb = max(512, min(2097152, ram_mb))
 
     raw_page = _int_val(probe_json.get("page_size_bytes") or sysctl_map.get("hw.pagesize"), 4096)
     page_size_bytes = 16384 if raw_page == 16384 else 4096
@@ -231,7 +270,8 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     kernel_version = str(
         probe_json.get("kernel_version")
         or sysctl_map.get("kern.version")
-        or uname_text.splitlines()[0] if uname_text else ""
+        or (f"Windows NT {win_info.get('os_version', '')} ({arch_raw})".strip() if win_info else "")
+        or (uname_text.splitlines()[0] if uname_text else "")
     )[:256]
 
     spoofed_model = str(
@@ -241,18 +281,41 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         or (dt_compatible[0] if dt_compatible else "")
     )[:64]
 
-    os_family: OsFamily = probe_json.get("os_family") or _infer_os_family(prod_name, spoofed_model, uname_text, android_props)
+    os_family: OsFamily = probe_json.get("os_family") or _infer_os_family(
+        prod_name, spoofed_model, uname_text, android_props, harmony_props, win_info, linux_os
+    )
+    win_ver_short = ""
+    if win_info:
+        cap = win_info.get("os_caption", "")
+        bld = _int_val(win_info.get("os_build"), 0)
+        if "11" in cap or bld >= 22000:
+            win_ver_short = "11"
+        elif "10" in cap:
+            win_ver_short = "10"
+        else:
+            win_ver_short = win_info.get("os_version", "")
+
+    harmony_ver = ""
+    if harmony_props:
+        m_hv = re.search(r"(\d+(?:\.\d+){0,2})", harmony_props.get("const.ohos.fullname", ""))
+        harmony_ver = m_hv.group(1) if m_hv else ""
+
     os_version = str(
         probe_json.get("os_version")
+        or win_ver_short
+        or harmony_ver
         or android_props.get("ro.build.version.release")
         or prod_ver
+        or linux_os.get("version_id")
         or sysctl_map.get("kern.osrelease")
         or ""
     )[:32]
     os_build = str(
         probe_json.get("os_build")
+        or win_info.get("os_build")
         or android_props.get("ro.build.display.id")
         or prod_build
+        or linux_os.get("pretty_name", "")[:32]
         or sysctl_map.get("kern.osversion")
         or ""
     )[:32]
@@ -284,14 +347,43 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     elif gpu_models:
         gpu_name = gpu_models[0]
         gpu_backend = "NativeMetal" if "apple" in gpu_name.lower() or "adreno" in gpu_name.lower() else "None"
+    elif win_info.get("gpu_name"):
+        gpu_name = win_info["gpu_name"][:180]
+    elif linux_gpu:
+        gpu_name = linux_gpu.splitlines()[0][:180]
 
     cpu_compatibles: list[str] = list(probe_json.get("cpu_compatibles") or [])
     arm_io_compatibles: list[str] = list(probe_json.get("arm_io_compatibles") or [])
 
-    # Also inspect CPU brand string for x86 / non-DT machines
-    cpu_brand = sysctl_map.get("machdep.cpu.brand_string", "")
-    ua_model_hint = android_props.get("ro.product.model", "")
-    claimed_android_soc = android_props.get("ro.soc.model") or android_props.get("ro.hardware.chipname") or ""
+    # Extract CPU brand string across macOS/Hackintosh (sysctl), Windows (WMI), and Linux (/proc/cpuinfo)
+    linux_cpu_model = ""
+    for line in linux_cpuinfo.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            if k.strip().lower() in ("model name", "hardware", "cpu model") and v.strip():
+                linux_cpu_model = v.strip()
+                break
+    cpu_brand = (
+        win_info.get("cpu_name")
+        or sysctl_map.get("machdep.cpu.brand_string")
+        or linux_cpu_model
+        or ""
+    ).strip()[:160]
+
+    is_hackintosh = bool(
+        os_family == "macOS"
+        and (
+            re.search(r"opencore|clover|virtualsmc|fakesmc|lilu|whatevergreen|applealc", hackintosh_raw, re.I)
+            or "amd" in cpu_brand.lower()
+        )
+    )
+    ua_model_hint = android_props.get("ro.product.model") or harmony_props.get("const.product.model") or ""
+    claimed_android_soc = (
+        android_props.get("ro.soc.model")
+        or android_props.get("ro.hardware.chipname")
+        or harmony_props.get("const.product.hardwareversion")
+        or ""
+    )
 
     resolution = resolve_soc(
         SocResolveRequest(
@@ -306,6 +398,9 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
             os_family=os_family,
             kernel_version=kernel_version,
             page_size_bytes=page_size_bytes,
+            arch=arch_raw,
+            cpu_brand=cpu_brand,
+            is_hackintosh=is_hackintosh,
             claimed_soc=claimed_android_soc if not dt_compatible else "",
         )
     )
@@ -325,6 +420,8 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     }
     hardware_info = {
         "arch": arch_raw,
+        "cpu_brand": cpu_brand,
+        "is_hackintosh": is_hackintosh,
         "dt_compatible": dt_compatible,
         "dt_model": dt_model,
         "cpu_compatibles": cpu_compatibles,

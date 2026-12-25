@@ -3,62 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from statistics import median
 from typing import Any
-
-X86_ARCH_TOKENS = {"x86", "x86_64", "amd64", "i386", "i686", "x64", "ia32"}
-ARM_ARCH_TOKENS = {"arm", "arm64", "aarch64", "arm64-v8a", "armv8", "armv9"}
-X86_KERNEL_RE = re.compile(r"\b(?:x86_64|amd64|i386|i686|release_x86_64|development_x86_64)\b", re.I)
-X86_UA_RE = re.compile(r"\b(?:windows nt|win64|wow64|x86_64|amd64|i686|i386|x86)\b", re.I)
-ARM_UA_RE = re.compile(r"\b(?:arm64|aarch64|armv8|armv9)\b", re.I)
-ARM_GPU_RE = re.compile(
-    r"(?:qualcomm|adreno|mali[\s\-]*[gt]|immortalis|xclipse|powervr|apple\s+(?:m\d|a\d|gpu)|agxmetal|nativeadrenometal|baldurnativemetal)",
-    re.I,
-)
-X86_GPU_RE = re.compile(
-    r"(?:nvidia\s+(?:geforce|rtx|gtx|quadro|tesla)|"
-    r"intel\(r\)\s*(?:uhd|iris|hd|arc)|intel\s+(?:uhd|iris|hd|arc)\s+graphics|"
-    r"amd\s+radeon|radeon\s+rx|mesa\s+intel|microsoft\s+basic\s+render)",
-    re.I,
-)
-
-
-def detect_x86_reason(
-    *,
-    arch: str = "",
-    user_agent: str = "",
-    gpu_name: str = "",
-    gpu_renderer: str = "",
-    kernel_version: str = "",
-    os_family: str = "",
-) -> str | None:
-    """Return a rejection reason if the device is x86/x86_64; return None for ARM64 (including WoA Adreno D3D11 & macOS Safari)."""
-    a = (arch or "").strip().lower()
-    if a in X86_ARCH_TOKENS:
-        return f"检测到 x86 架构（{arch}），UniXNU-Bench 仅允许 ARM64 设备（UniXNU / Android ARM64 / Apple Silicon / WoA ARM64）运行跑分。"
-
-    kv = (kernel_version or "").strip()
-    if kv and X86_KERNEL_RE.search(kv):
-        return "检测到 x86_64 内核，禁止 x86 设备运行跑分。"
-
-    gpu_blob = f"{gpu_name} {gpu_renderer}".strip()
-    is_arm_gpu = bool(gpu_blob and ARM_GPU_RE.search(gpu_blob))
-    if gpu_blob and not is_arm_gpu and X86_GPU_RE.search(gpu_blob):
-        return f"检测到桌面 x86 显卡环境（{gpu_blob[:64]}），禁止 x86 设备运行跑分。"
-
-    ua = (user_agent or "").strip()
-    if ua:
-        # Allow explicit ARM64 arch, ARM64 UA, or ARM SoC GPU (e.g. Qualcomm Adreno 732 Direct3D11 on Windows on ARM!)
-        is_arm_explicit = a in ARM_ARCH_TOKENS or bool(ARM_UA_RE.search(ua)) or is_arm_gpu
-        if not is_arm_explicit and X86_UA_RE.search(ua):
-            return "检测到 x86/Windows/Linux-x64 浏览器环境，禁止 x86 设备运行跑分（仅支持 ARM64）。"
-        if os_family == "Android" and re.search(r"\b(?:x86_64|x86|i686)\b", ua, re.I) and not is_arm_explicit:
-            return "检测到 Android x86 环境，仅支持 ARM64 安卓设备。"
-
-    return None
 
 # Minimum real wall-clock seconds required per mode (generous margin for fast chips, blocks scripted instant submits)
 MIN_RUN_DURATION_SEC: dict[str, float] = {
@@ -123,7 +71,7 @@ def check_github_account_eligible(user: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
-def _clamp_score(val: float, max_val: int = 180000) -> int:
+def _clamp_score(val: float, max_val: int = 2000000) -> int:
     return min(max_val, max(80, int(round(val))))
 
 
@@ -136,22 +84,23 @@ def _geo_mean(nums: list[int]) -> int | None:
 
 
 # Canonical server-side subtest score formulas (recomputed from raw measured `value`, ignoring forged client scores)
+# Uncapped ceilings so high-end x86/ARM64/desktop GPUs (RTX 5090, Threadripper, M4 Max, etc.) score freely.
 def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
     v = max(0.0, float(value))
     if key == "cpu_int_sieve":
-        return _clamp_score(v * 1.4, 50000)
+        return _clamp_score(v * 1.4, 500000)
     if key == "cpu_fp64_gemm":
-        return _clamp_score(v * 1680.0, 50000)
+        return _clamp_score(v * 1680.0, 500000)
     if key == "cpu_fp32_nbody":
-        return _clamp_score(v * 580.0, 50000)
+        return _clamp_score(v * 580.0, 500000)
     if key == "cpu_wasm_native":
-        return _clamp_score(v * 0.46, 50000)
+        return _clamp_score(v * 0.46, 500000)
     if key == "cpu_crypto_aes_sha":
-        return _clamp_score(v * 1.8, 50000)
+        return _clamp_score(v * 1.8, 500000)
     if key == "cpu_compress_json":
-        return _clamp_score(v * 4.9, 50000)
+        return _clamp_score(v * 4.9, 500000)
     if key == "cpu_raytrace_1t":
-        return _clamp_score(v * 105.0, 50000)
+        return _clamp_score(v * 105.0, 500000)
     if key == "cpu_multi_int_crypto":
         return _clamp_score(v * 1000.0 * 0.24)
     if key == "cpu_multi_fp64":
@@ -161,21 +110,21 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
     if key == "cpu_multi_compress":
         return _clamp_score(v * 6.5)
     if key == "mem_seq_read":
-        return _clamp_score(v * 185.0, 100000)
+        return _clamp_score(v * 185.0, 500000)
     if key == "mem_seq_write":
-        return _clamp_score(v * 165.0, 100000)
+        return _clamp_score(v * 165.0, 500000)
     if key == "mem_stream_triad":
-        return _clamp_score(v * 210.0, 100000)
+        return _clamp_score(v * 210.0, 500000)
     if key == "mem_cache_staircase":
-        return _clamp_score(420000.0 / max(v, 14.0), 100000)
+        return _clamp_score(420000.0 / max(v, 5.0), 500000)
     if key == "mem_multi_bw":
-        return _clamp_score(v * 85.0, 100000)
+        return _clamp_score(v * 85.0, 500000)
     if key == "apple_storage_io":
-        return _clamp_score(v * 14.0, 40000) if v > 0 else 400
+        return _clamp_score(v * 14.0, 200000) if v > 0 else 400
     if key == "apple_audio_dsp":
-        return _clamp_score(v * 68.0, 40000) if v > 0 else 300
+        return _clamp_score(v * 68.0, 200000) if v > 0 else 300
     if key == "gpu_pso_compile":
-        return _clamp_score(95000.0 / max(v, 2.5))
+        return _clamp_score(95000.0 / max(v, 1.0))
     if key == "gpu_shader_fp32":
         return _clamp_score(v * 135.0)
     if key == "gpu_raymarch_3d":
@@ -186,8 +135,8 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
         return _clamp_score(v * 9200.0)
     if key == "gpu_webgpu_compute":
         return _clamp_score(v * 36.0)
-    # cpu_multi_sustained & apple_vsync_compositor have composite formulas -> bounded sanity clamp
-    return max(80, min(fallback_score, 180000))
+    # cpu_multi_sustained & apple_vsync_compositor have composite formulas -> generous sanity clamp
+    return max(80, min(fallback_score, 2000000))
 
 
 CPU_1T_KEYS = {
@@ -271,7 +220,7 @@ def audit_submission_integrity(
     # 1. Impossible Multi / Single scaling
     if cpu_single and cpu_multi and cpu_single > 0:
         ratio = cpu_multi / cpu_single
-        max_ratio = max(2.5, cpu_cores * 1.45)
+        max_ratio = max(3.0, cpu_cores * 1.65)
         if ratio > max_ratio:
             flags.append(f"Impossible SMP scaling ({ratio:.1f}x on {cpu_cores} cores, limit {max_ratio:.1f}x)")
 
@@ -279,23 +228,23 @@ def audit_submission_integrity(
     s1_scores = [int(subtests[k]["score"]) for k in CPU_1T_KEYS if k in subtests]
     if len(s1_scores) >= 4:
         med = max(1.0, float(median(s1_scores)))
-        if max(s1_scores) / med > 8.5:
+        if max(s1_scores) / med > 14.0:
             flags.append(f"Abnormal CPU 1T subtest outlier ({max(s1_scores)} vs median {int(med)})")
 
-    # 3. Physical hard ceilings (far above even desktop/M4 Max hardware)
-    if cpu_single and cpu_single > 15000:
+    # 3. Sanity ceilings (far above even HEDT Threadripper + RTX 5090 hardware, only catching forged overflows)
+    if cpu_single and cpu_single > 50000:
         flags.append(f"CPU single score exceeds physical browser ceiling ({cpu_single})")
-    if cpu_multi and cpu_multi > 160000:
+    if cpu_multi and cpu_multi > 1000000:
         flags.append(f"CPU multi score exceeds physical ceiling ({cpu_multi})")
-    if memory and memory > 45000:
+    if memory and memory > 300000:
         flags.append(f"Memory score exceeds physical ceiling ({memory})")
-    if "gpu_webgpu_compute" in subtests and float(subtests["gpu_webgpu_compute"].get("value", 0)) > 4500:
+    if "gpu_webgpu_compute" in subtests and float(subtests["gpu_webgpu_compute"].get("value", 0)) > 150000:
         flags.append(f"WebGPU compute value exceeds realistic ceiling ({subtests['gpu_webgpu_compute'].get('value')} GFLOPS)")
-    if "mem_seq_read" in subtests and float(subtests["mem_seq_read"].get("value", 0)) > 250:
+    if "mem_seq_read" in subtests and float(subtests["mem_seq_read"].get("value", 0)) > 1500:
         flags.append(f"Memory seq read exceeds physical bandwidth ceiling ({subtests['mem_seq_read'].get('value')} GB/s)")
 
-    # 4. Browser logical cores vs terminal-verified cores mismatch (cross-device smurf signal)
-    if browser_cores and cpu_cores and browser_cores > int(cpu_cores * 1.5) + 2:
+    # 4. Browser logical cores vs terminal-verified cores mismatch (tolerant of SMT / browser clamping)
+    if browser_cores and cpu_cores and browser_cores > int(cpu_cores * 2.1) + 4:
         flags.append(f"Browser reported {browser_cores} threads vs verified {cpu_cores} cores")
 
     return IntegrityAudit(status="flagged" if flags else "ok", flags=flags)

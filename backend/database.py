@@ -662,15 +662,19 @@ class Database:
             if not ps or ps["status"] != "verified":
                 raise ValueError("Terminal hardware probe session is invalid, expired, already used, or belongs to a different browser.")
 
-            # Anti-smurfing OS-class cross-check: e.g. Windows/Linux browser cannot submit a macOS/iPadOS/iOS/Android probe token
+            # Anti-smurfing OS-class cross-check across Apple, Windows, Android, HarmonyOS & Linux
             browser_ua_low = (payload.hardware.user_agent or "").lower()
             probe_os_fam = str((ps["os"] or {}).get("family") or "Other")
-            if probe_os_fam in ("macOS", "iPadOS", "iOS") and any(k in browser_ua_low for k in ("windows nt", "win64", "x11; linux", "cros ", "android")):
-                raise ValueError("Browser OS does not match Apple/UniXNU terminal probe — cross-device submission blocked.")
+            if probe_os_fam in ("macOS", "iPadOS", "iOS") and any(k in browser_ua_low for k in ("windows nt", "win64", "x11; linux", "cros ", "android", "openharmony")):
+                raise ValueError("Browser OS does not match Apple/UniXNU/Hackintosh terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "Windows" and browser_ua_low and not any(k in browser_ua_low for k in ("windows", "win64", "win32")):
+                raise ValueError("Browser OS does not match Windows terminal probe — cross-device submission blocked.")
             if probe_os_fam == "Android" and "android" not in browser_ua_low and any(k in browser_ua_low for k in ("windows nt", "win64", "macintosh", "iphone", "ipad")):
                 raise ValueError("Browser OS does not match Android terminal probe — cross-device submission blocked.")
-            if probe_os_fam == "Other" and any(k in browser_ua_low for k in ("macintosh", "iphone", "ipad", "android")):
-                raise ValueError("Browser OS does not match terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "HarmonyOS" and any(k in browser_ua_low for k in ("windows nt", "win64", "macintosh", "iphone", "ipad")):
+                raise ValueError("Browser OS does not match HarmonyOS terminal probe — cross-device submission blocked.")
+            if probe_os_fam == "Linux" and any(k in browser_ua_low for k in ("windows nt", "win64", "macintosh", "iphone", "ipad")):
+                raise ValueError("Browser OS does not match Linux terminal probe — cross-device submission blocked.")
 
             probe_token_to_consume = tok
             verified_hw = True
@@ -693,6 +697,9 @@ class Database:
                 merged_caps["io_providers"] = p_hw["io_providers"]
             eff_hw = {
                 **eff_hw,
+                "arch": p_hw.get("arch") or eff_hw.get("arch", ""),
+                "cpu_brand": p_hw.get("cpu_brand") or eff_hw.get("cpu_brand", ""),
+                "is_hackintosh": bool(p_hw.get("is_hackintosh") or eff_hw.get("is_hackintosh")),
                 "dt_compatible": p_hw.get("dt_compatible") or [],
                 "dt_model": p_hw.get("dt_model") or "",
                 "cpu_compatibles": p_hw.get("cpu_compatibles") or [],
@@ -732,6 +739,9 @@ class Database:
                 soc_hint="" if verified_hw else (str(chosen_repo_obj.get("soc_hint") or "") if chosen_repo_obj else ""),
                 kernel_version=eff_os["kernel_version"],
                 page_size_bytes=eff_os["page_size_bytes"],
+                arch=eff_hw.get("arch", ""),
+                cpu_brand=eff_hw.get("cpu_brand", ""),
+                is_hackintosh=bool(eff_hw.get("is_hackintosh")),
                 claimed_soc="" if verified_hw else eff_hw["claimed_soc"],
                 claimed_device="" if verified_hw else eff_hw["claimed_device"],
             )
@@ -987,6 +997,31 @@ class Database:
 
     @staticmethod
     def _row_to_summary(row: sqlite3.Row) -> dict[str, Any]:
+        try:
+            res_blob = json.loads(row["resolution_json"] or "{}")
+        except Exception:
+            res_blob = {}
+        try:
+            hw_blob = json.loads(row["hardware_json"] or "{}")
+        except Exception:
+            hw_blob = {}
+        platform_type = str(res_blob.get("platform_type") or "")
+        if not platform_type:
+            if row["is_unixnu"]:
+                platform_type = "unixnu"
+            elif row["os_family"] in ("macOS", "iPadOS", "iOS"):
+                platform_type = "apple_stock"
+            elif row["os_family"] == "Android":
+                platform_type = "android"
+            elif row["os_family"] == "HarmonyOS":
+                platform_type = "harmonyos"
+            elif row["os_family"] == "Windows":
+                arch_v = str(hw_blob.get("arch") or "").lower()
+                platform_type = "woa" if arch_v in ("arm64", "aarch64", "arm") else "windows_x64"
+            elif row["os_family"] == "Linux":
+                platform_type = "linux"
+            else:
+                platform_type = "other"
         return {
             "id": row["id"],
             "created_at": row["created_at"],
@@ -1020,6 +1055,7 @@ class Database:
                 "method": row["soc_method"],
                 "isa_check": row["isa_check"],
                 "is_unixnu": bool(row["is_unixnu"]),
+                "platform_type": platform_type,
             },
             "device": {
                 "board": row["board_codename"],
@@ -1029,6 +1065,7 @@ class Database:
                 "ram_mb": row["ram_mb"],
                 "gpu_name": row["gpu_name"],
                 "gpu_backend": row["gpu_backend"],
+                "arch": str(hw_blob.get("arch") or ""),
             },
             "scores": {
                 "overall": row["overall_score"],

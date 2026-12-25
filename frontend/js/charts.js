@@ -14,11 +14,52 @@ export function fmtNum(val) {
   return Number(val).toLocaleString("en-US");
 }
 
-export function osBadgeHtml(os) {
+export function osBadgeHtml(os, lang = "zh") {
   const fam = (os && os.family) || "Other";
-  const cls = fam === "macOS" ? "badge-macos" : fam === "iPadOS" ? "badge-ipados" : fam === "iOS" ? "badge-ios" : fam === "Android" ? "badge-android" : "badge-muted";
+  const clsMap = {
+    macOS: "badge-macos",
+    iPadOS: "badge-ipados",
+    iOS: "badge-ios",
+    Android: "badge-android",
+    HarmonyOS: "badge-harmony",
+    Windows: "badge-windows",
+    Linux: "badge-linux",
+  };
+  const cls = clsMap[fam] || "badge-muted";
+  const label = fam === "HarmonyOS" && lang === "zh" ? "鸿蒙 HarmonyOS" : fam;
   const ver = os && os.version ? ` ${os.version}` : "";
-  return `<span class="badge ${cls}">${escapeHtml(fam + ver)}</span>`;
+  return `<span class="badge ${cls}">${escapeHtml(label + ver)}</span>`;
+}
+
+export function platformBadgeHtml(soc, os, device, lang = "zh") {
+  const pt = (soc && soc.platform_type) || "";
+  const arch = (device && device.arch) || "";
+  const archNorm = arch.toLowerCase();
+  const isArm = archNorm.includes("arm") || archNorm.includes("aarch");
+  const isX64 = archNorm.includes("x86") || archNorm.includes("amd64") || archNorm === "x64";
+
+  if (pt === "hackintosh") {
+    return `<span class="badge badge-hackintosh">${lang === "zh" ? "黑苹果 Hackintosh" : "Hackintosh"}</span>`;
+  }
+  if (pt === "apple_stock") {
+    return `<span class="badge badge-muted">${lang === "zh" ? "白苹果" : "Apple"}</span>`;
+  }
+  if (pt === "woa" || (os?.family === "Windows" && isArm)) {
+    return `<span class="badge badge-woa mono">WoA · ARM64</span>`;
+  }
+  if (pt === "windows_x64" || (os?.family === "Windows" && isX64)) {
+    return `<span class="badge badge-muted mono">x64</span>`;
+  }
+  if (pt === "unixnu" || soc?.is_unixnu) {
+    return `<span class="badge badge-verified">UniXNU</span>`;
+  }
+  if (isX64) {
+    return `<span class="badge badge-muted mono">x64</span>`;
+  }
+  if (isArm && os?.family === "Linux") {
+    return `<span class="badge badge-muted mono">ARM64</span>`;
+  }
+  return "";
 }
 
 export function pageBadgeHtml(bytes) {
@@ -106,9 +147,15 @@ export function renderRadarSvg(series, axisLabels) {
   `;
 }
 
-export function renderClusterTopology(clusters, totalCores) {
+export function renderClusterTopology(clusters, totalCores, arch = "") {
   if (!clusters || !clusters.length) {
-    return `<div class="cluster-bar"><div class="cluster-seg cluster-p" style="flex:1">${totalCores || 8}× ARM64 Cores</div></div>`;
+    const aLow = String(arch || "").toLowerCase();
+    const archTag = aLow.includes("x86") || aLow.includes("amd64") || aLow === "x64"
+      ? "x86_64"
+      : aLow.includes("arm") || aLow.includes("aarch")
+        ? "ARM64"
+        : "CPU";
+    return `<div class="cluster-bar"><div class="cluster-seg cluster-p" style="flex:1">${totalCores || 8}× ${archTag} Threads</div></div>`;
   }
   const segs = clusters
     .map((c) => {
