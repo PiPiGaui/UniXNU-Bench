@@ -69,7 +69,9 @@ CREATE TABLE IF NOT EXISTS submissions (
     hardware_json TEXT NOT NULL,
     subtests_json TEXT NOT NULL,
     resolution_json TEXT NOT NULL,
-    warnings_json TEXT NOT NULL
+    warnings_json TEXT NOT NULL,
+    verified_hw INTEGER NOT NULL DEFAULT 0,
+    probe_source TEXT NOT NULL DEFAULT 'browser_unverified'
 );
 
 CREATE TABLE IF NOT EXISTS oauth_states (
@@ -96,6 +98,21 @@ CREATE TABLE IF NOT EXISTS bench_tickets (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS probe_sessions (
+    token TEXT PRIMARY KEY,
+    github_id INTEGER NOT NULL,
+    github_login TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    verified_at TEXT NOT NULL DEFAULT '',
+    os_json TEXT NOT NULL DEFAULT '{}',
+    hardware_json TEXT NOT NULL DEFAULT '{}',
+    resolution_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw);
 
 CREATE INDEX IF NOT EXISTS idx_sub_overall ON submissions(overall_score DESC);
 CREATE INDEX IF NOT EXISTS idx_sub_single ON submissions(cpu_single DESC);
@@ -132,6 +149,10 @@ class Database:
                 conn.execute("ALTER TABLE submissions ADD COLUMN board_repo_url TEXT NOT NULL DEFAULT ''")
             if "adapted_board" not in sub_cols:
                 conn.execute("ALTER TABLE submissions ADD COLUMN adapted_board TEXT NOT NULL DEFAULT ''")
+            if "verified_hw" not in sub_cols:
+                conn.execute("ALTER TABLE submissions ADD COLUMN verified_hw INTEGER NOT NULL DEFAULT 0")
+            if "probe_source" not in sub_cols:
+                conn.execute("ALTER TABLE submissions ADD COLUMN probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
             ses_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
             if "unixnu_repos_json" not in ses_cols:
                 conn.execute("ALTER TABLE sessions ADD COLUMN unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
@@ -210,6 +231,13 @@ class Database:
                 "unixnu_repos": json.loads(row["unixnu_repos_json"] or "[]"),
             }
 
+    def touch_session(self, token_hash: str, new_expires_at: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+                (new_expires_at, token_hash),
+            )
+
     def delete_session(self, token_hash: str) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
@@ -225,6 +253,117 @@ class Database:
                 (ticket, github_id, mode, now.isoformat(), expires),
             )
         return {"ticket": ticket, "expires_at": expires, "mode": mode}
+
+    # ---- Terminal Hardware Attestation Probe Sessions ----
+    def create_probe_session(self, *, github_id: int, github_login: str) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        token = f"uxp_{secrets.token_hex(10)}"
+        expires = (now + timedelta(minutes=5)).isoformat()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM probe_sessions WHERE expires_at < ?", (now.isoformat(),))
+            conn.execute(
+                """
+                INSERT INTO probe_sessions (token, github_id, github_login, status, created_at, expires_at)
+                VALUES (?, ?, ?, 'pending', ?, ?)
+                """,
+                (token, github_id, github_login, now.isoformat(), expires),
+            )
+        return {
+            "token": token,
+            "status": "pending",
+            "created_at": now.isoformat(),
+            "expires_at": expires,
+        }
+
+    def get_probe_session(self, token: str, *, github_id: int | None = None) -> dict[str, Any] | None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM probe_sessions WHERE token = ? AND expires_at >= ?",
+                (token, now_iso),
+            ).fetchone()
+            if not row:
+                return None
+            if github_id is not None and int(row["github_id"]) != int(github_id):
+                return None
+            return {
+                "token": row["token"],
+                "github_id": int(row["github_id"]),
+                "github_login": row["github_login"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+                "verified_at": row["verified_at"],
+                "os": json.loads(row["os_json"] or "{}"),
+                "hardware": json.loads(row["hardware_json"] or "{}"),
+                "resolution": json.loads(row["resolution_json"] or "{}"),
+            }
+
+    def get_latest_verified_probe(self, github_id: int) -> dict[str, Any] | None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM probe_sessions
+                WHERE github_id = ? AND status = 'verified' AND expires_at >= ?
+                ORDER BY verified_at DESC
+                LIMIT 1
+                """,
+                (github_id, now_iso),
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "token": row["token"],
+                "github_id": int(row["github_id"]),
+                "github_login": row["github_login"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+                "verified_at": row["verified_at"],
+                "os": json.loads(row["os_json"] or "{}"),
+                "hardware": json.loads(row["hardware_json"] or "{}"),
+                "resolution": json.loads(row["resolution_json"] or "{}"),
+            }
+
+    def complete_probe_session(
+        self,
+        token: str,
+        *,
+        os_info: dict[str, Any],
+        hardware_info: dict[str, Any],
+        resolution: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        now = datetime.now(timezone.utc)
+        new_expires = (now + timedelta(minutes=15)).isoformat()
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM probe_sessions WHERE token = ? AND expires_at >= ?",
+                (token, now.isoformat()),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                """
+                UPDATE probe_sessions
+                SET status = 'verified',
+                    verified_at = ?,
+                    expires_at = ?,
+                    os_json = ?,
+                    hardware_json = ?,
+                    resolution_json = ?
+                WHERE token = ?
+                """,
+                (
+                    now.isoformat(),
+                    new_expires,
+                    json.dumps(os_info, ensure_ascii=False),
+                    json.dumps(hardware_info, ensure_ascii=False),
+                    json.dumps(resolution, ensure_ascii=False),
+                    token,
+                ),
+            )
+        return self.get_probe_session(token)
 
     # ---- Submissions ----
     def count_submissions(self) -> int:
@@ -260,38 +399,93 @@ class Database:
         if not chosen_repo_obj and user_repos:
             chosen_repo_obj = user_repos[0]
 
+        # Tamper-proof server-side hardware attestation when probe_token is provided
+        verified_hw = False
+        probe_source = "browser_unverified"
+        eff_os = payload.os.model_dump()
+        eff_hw = payload.hardware.model_dump()
+
+        if payload.probe_token.strip():
+            ps = self.get_probe_session(payload.probe_token.strip(), github_id=gh_id)
+            if not ps or ps["status"] != "verified":
+                raise ValueError("Terminal hardware probe session is invalid, expired, or not yet completed.")
+            verified_hw = True
+            probe_source = "terminal_probe"
+            p_os = ps["os"]
+            p_hw = ps["hardware"]
+            eff_os = {
+                "family": p_os.get("family") or eff_os["family"],
+                "version": p_os.get("version") or eff_os["version"],
+                "build": p_os.get("build") or eff_os["build"],
+                "kernel_version": p_os.get("kernel_version") or eff_os["kernel_version"],
+                "page_size_bytes": 16384 if p_os.get("page_size_bytes") == 16384 else 4096,
+                "spoofed_model": p_os.get("spoofed_model") or eff_os["spoofed_model"],
+            }
+            # Preserve browser benchmark telemetry (display Hz, WebGL caps, diagnostics) while locking true hardware identity
+            merged_caps = dict(eff_hw.get("capabilities") or {})
+            if p_hw.get("metal_plugins"):
+                merged_caps["metal_plugins"] = p_hw["metal_plugins"]
+            if p_hw.get("io_providers"):
+                merged_caps["io_providers"] = p_hw["io_providers"]
+            eff_hw = {
+                **eff_hw,
+                "dt_compatible": p_hw.get("dt_compatible") or [],
+                "dt_model": p_hw.get("dt_model") or "",
+                "cpu_compatibles": p_hw.get("cpu_compatibles") or [],
+                "arm_io_compatibles": p_hw.get("arm_io_compatibles") or [],
+                "isa_features": p_hw.get("isa_features") or [],
+                "cpu_cores": int(p_hw.get("cpu_cores") or eff_hw["cpu_cores"]),
+                "ram_mb": int(p_hw.get("ram_mb") or eff_hw["ram_mb"]),
+                "gpu_name": p_hw.get("gpu_name") or eff_hw["gpu_name"],
+                "gpu_renderer": p_hw.get("gpu_renderer") or eff_hw["gpu_renderer"],
+                "gpu_backend": (
+                    p_hw["gpu_backend"]
+                    if p_hw.get("gpu_backend") in ("NativeMetal", "Software")
+                    else eff_hw["gpu_backend"]
+                ),
+                "capabilities": merged_caps,
+                # Ignore any client-claimed overrides on verified hardware runs
+                "claimed_soc": "",
+                "claimed_device": "",
+                "ioreg_text": "",
+            }
+
         resolution = resolve_soc(
             SocResolveRequest(
-                dt_compatible=payload.hardware.dt_compatible,
-                dt_model=payload.hardware.dt_model,
-                ioreg_text=payload.hardware.ioreg_text,
-                cpu_compatibles=payload.hardware.cpu_compatibles,
-                arm_io_compatibles=payload.hardware.arm_io_compatibles,
-                midr_el1=payload.hardware.midr_el1,
-                isa_features=payload.hardware.isa_features,
-                gpu_renderer=payload.hardware.gpu_renderer,
-                gpu_name=payload.hardware.gpu_name,
-                user_agent=payload.hardware.user_agent,
-                ua_model=payload.hardware.ua_model,
-                os_family=payload.os.family,
-                board_hint=str(chosen_repo_obj.get("board") or "") if chosen_repo_obj else payload.board_name.strip(),
-                soc_hint=str(chosen_repo_obj.get("soc_hint") or "") if chosen_repo_obj else "",
-                kernel_version=payload.os.kernel_version,
-                page_size_bytes=payload.os.page_size_bytes,
-                claimed_soc=payload.hardware.claimed_soc,
-                claimed_device=payload.hardware.claimed_device,
+                dt_compatible=eff_hw["dt_compatible"],
+                dt_model=eff_hw["dt_model"],
+                ioreg_text="" if verified_hw else eff_hw.get("ioreg_text", ""),
+                cpu_compatibles=eff_hw["cpu_compatibles"],
+                arm_io_compatibles=eff_hw["arm_io_compatibles"],
+                midr_el1=eff_hw["midr_el1"],
+                isa_features=eff_hw["isa_features"],
+                gpu_renderer=eff_hw["gpu_renderer"],
+                gpu_name=eff_hw["gpu_name"],
+                user_agent=eff_hw["user_agent"],
+                ua_model=eff_hw.get("ua_model", ""),
+                os_family=eff_os["family"],
+                board_hint="" if verified_hw else (str(chosen_repo_obj.get("board") or "") if chosen_repo_obj else payload.board_name.strip()),
+                soc_hint="" if verified_hw else (str(chosen_repo_obj.get("soc_hint") or "") if chosen_repo_obj else ""),
+                kernel_version=eff_os["kernel_version"],
+                page_size_bytes=eff_os["page_size_bytes"],
+                claimed_soc="" if verified_hw else eff_hw["claimed_soc"],
+                claimed_device="" if verified_hw else eff_hw["claimed_device"],
             )
         )
+        if not verified_hw and payload.client_version.strip().startswith("native-") and eff_hw["dt_compatible"] and resolution.confidence == "high":
+            verified_hw = True
+            probe_source = "native_client"
+
         subtests_dict = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
         computed = compute_scores(
             cpu_single=payload.scores.cpu_single,
             cpu_multi=payload.scores.cpu_multi,
             memory=payload.scores.memory,
             gpu=payload.scores.gpu,
-            cpu_cores=payload.hardware.cpu_cores,
-            gpu_backend=payload.hardware.gpu_backend,
-            gpu_name=payload.hardware.gpu_name or payload.hardware.gpu_renderer,
-            capabilities=payload.hardware.capabilities,
+            cpu_cores=eff_hw["cpu_cores"],
+            gpu_backend=eff_hw["gpu_backend"],
+            gpu_name=eff_hw["gpu_name"] or eff_hw["gpu_renderer"],
+            capabilities=eff_hw["capabilities"],
             subtests=subtests_dict,
         )
 
@@ -299,8 +493,8 @@ class Database:
         run_id = custom_id or f"uxb_{secrets.token_hex(5)}"
         timestamp = created_at or datetime.now(timezone.utc).isoformat()
         gpu_name = (
-            payload.hardware.gpu_name.strip()
-            or payload.hardware.gpu_renderer.strip()
+            str(eff_hw["gpu_name"]).strip()
+            or str(eff_hw["gpu_renderer"]).strip()
             or (resolution.gpu_hint if computed.has_gpu else "")
         )
 
@@ -339,7 +533,8 @@ class Database:
                     cpu_cores, ram_mb, gpu_name, gpu_backend,
                     cpu_single, cpu_multi, memory_score, gpu_score,
                     overall_score, overall_compute, has_gpu, adaptation_score, adaptation_json,
-                    hardware_json, subtests_json, resolution_json, warnings_json
+                    hardware_json, subtests_json, resolution_json, warnings_json,
+                    verified_hw, probe_source
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?,
@@ -351,7 +546,8 @@ class Database:
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?
+                    ?, ?, ?, ?,
+                    ?, ?
                 )
                 """,
                 (
@@ -368,12 +564,12 @@ class Database:
                     adapted_board,
                     payload.client_version.strip(),
                     payload.notes.strip(),
-                    payload.os.family,
-                    payload.os.version.strip(),
-                    payload.os.build.strip(),
-                    payload.os.kernel_version.strip(),
-                    payload.os.page_size_bytes,
-                    payload.os.spoofed_model.strip(),
+                    eff_os["family"],
+                    str(eff_os["version"]).strip(),
+                    str(eff_os["build"]).strip(),
+                    str(eff_os["kernel_version"]).strip(),
+                    int(eff_os["page_size_bytes"]),
+                    str(eff_os["spoofed_model"]).strip(),
                     resolution.soc_id,
                     resolution.soc_name,
                     resolution.soc_name_zh,
@@ -386,10 +582,10 @@ class Database:
                     resolution.confidence,
                     resolution.method,
                     resolution.isa_check,
-                    payload.hardware.cpu_cores,
-                    payload.hardware.ram_mb,
+                    int(eff_hw["cpu_cores"]),
+                    int(eff_hw["ram_mb"]),
                     gpu_name,
-                    payload.hardware.gpu_backend,
+                    str(eff_hw["gpu_backend"]),
                     payload.scores.cpu_single,
                     payload.scores.cpu_multi,
                     payload.scores.memory,
@@ -399,10 +595,12 @@ class Database:
                     1 if computed.has_gpu else 0,
                     computed.adaptation_score,
                     json.dumps(computed.adaptation_checks, ensure_ascii=False),
-                    json.dumps(payload.hardware.model_dump(), ensure_ascii=False),
+                    json.dumps(eff_hw, ensure_ascii=False),
                     json.dumps(subtests_dict, ensure_ascii=False),
                     json.dumps(resolution.model_dump(), ensure_ascii=False),
                     json.dumps(all_warnings, ensure_ascii=False),
+                    1 if verified_hw else 0,
+                    probe_source,
                 ),
             )
 
@@ -465,6 +663,8 @@ class Database:
                 "score": row["adaptation_score"],
                 "checks": json.loads(row["adaptation_json"] or "{}"),
             },
+            "verified_hw": bool(row["verified_hw"]) if "verified_hw" in row.keys() else False,
+            "probe_source": row["probe_source"] if "probe_source" in row.keys() else "browser_unverified",
         }
 
     def get_submission(self, run_id: str) -> dict[str, Any] | None:
@@ -510,6 +710,7 @@ class Database:
         page_size: int | None = None,
         gpu_backend: str | None = None,
         gpu_only: bool = False,
+        verified_only: bool = True,
         q: str | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -520,6 +721,8 @@ class Database:
 
         if category in ("overall", "cpu_single", "cpu_multi", "memory", "gpu"):
             where.append(f"{sort_col} IS NOT NULL")
+        if verified_only:
+            where.append("verified_hw = 1")
         if os_family and os_family != "all":
             where.append("os_family = ?")
             params.append(os_family)
@@ -549,6 +752,10 @@ class Database:
 
         with self.connect() as conn:
             total = conn.execute(f"SELECT COUNT(*) AS cnt FROM submissions {where_sql}", params).fetchone()["cnt"]
+            counts_row = conn.execute(
+                "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
+                "SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions"
+            ).fetchone()
             max_row = conn.execute(
                 f"""
                 SELECT
@@ -574,6 +781,9 @@ class Database:
 
         return {
             "category": category,
+            "verified_only": verified_only,
+            "verified_total": int(counts_row["verified_cnt"] or 0),
+            "unverified_total": int(counts_row["unverified_cnt"] or 0),
             "total": int(total),
             "limit": limit,
             "offset": offset,

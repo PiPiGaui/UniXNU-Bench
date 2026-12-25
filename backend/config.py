@@ -33,7 +33,7 @@ class Settings:
     github_callback_url: str = os.getenv("GITHUB_CALLBACK_URL", "").strip()
     session_secret: str = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
     session_cookie_name: str = "uxb_session"
-    session_ttl_seconds: int = 7 * 24 * 3600
+    session_ttl_seconds: int = 30 * 24 * 3600
 
     soc_db_dir: Path = ROOT_DIR / "soc-db"
     frontend_dir: Path = ROOT_DIR / "frontend"

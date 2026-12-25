@@ -2,7 +2,8 @@
 
 async function request(url, options = {}) {
   const res = await fetch(url, {
-    credentials: "same-origin",
+    credentials: "include",
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
       ...(options.headers || {}),
@@ -32,6 +33,18 @@ export const api = {
 
   logout() {
     return request("auth/logout", { method: "POST" });
+  },
+
+  createProbeSession() {
+    return request("api/v1/probe/session", { method: "POST" });
+  },
+
+  getProbeSession(token) {
+    return request(`api/v1/probe/session/${encodeURIComponent(token)}`);
+  },
+
+  getLatestProbe() {
+    return request("api/v1/probe/latest");
   },
 
   startBench(mode) {

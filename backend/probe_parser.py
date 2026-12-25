@@ -1,0 +1,296 @@
+"""Parser for raw terminal probe output (`probe.sh`) across UniXNU macOS / iPadOS / iOS / Linux."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from .models import OsFamily, SocResolveRequest
+from .soc_resolver import parse_ioreg_text, resolve_soc
+
+SECTION_RE = re.compile(r"^===([A-Z0-9_]+)===\s*$")
+QUOTED_STR_RE = re.compile(r'"([^"]+)"')
+HEX_COMPAT_RE = re.compile(r'"compatible"\s*=\s*<([0-9a-fA-F\s]+)>')
+HEX_MODEL_RE = re.compile(r'"model"\s*=\s*<([0-9a-fA-F\s]+)>')
+PLIST_KV_RE = re.compile(r"<key>([^<]+)</key>\s*<string>([^<]*)</string>", re.S)
+METAL_PLUGIN_RE = re.compile(r'"MetalPluginName"\s*=\s*"([^"]+)"')
+IO_PROVIDER_RE = re.compile(r'"IOProviderClass"\s*=\s*"([^"]+)"')
+AGX_CLASS_RE = re.compile(r'"IOClass"\s*=\s*"([^"]+)"')
+MODEL_PROP_RE = re.compile(r'"model"\s*=\s*"([^"]+)"')
+
+ARM_ISA_MAP = {
+    "hw.optional.advsimd": "neon",
+    "hw.optional.neon": "neon",
+    "hw.optional.arm.feat_dotprod": "dotprod",
+    "hw.optional.arm.feat_i8mm": "i8mm",
+    "hw.optional.arm.feat_bf16": "bf16",
+    "hw.optional.arm.feat_aes": "aes",
+    "hw.optional.arm.feat_pmull": "aes",
+    "hw.optional.arm.feat_sha3": "sha3",
+    "hw.optional.arm.feat_sha256": "sha2",
+    "hw.optional.arm.feat_sha512": "sha2",
+    "hw.optional.arm.feat_fp16": "fp16",
+    "hw.optional.arm.feat_sve2": "sve2",
+    "hw.optional.arm.feat_lse": "lse",
+    "hw.optional.arm.feat_crc32": "crc32",
+    "hw.optional.armv8_crc32": "crc32",
+    "hw.optional.armv8_1_atomics": "lse",
+    "hw.optional.armv8_2_sha3": "sha3",
+    "hw.optional.armv8_2_fhm": "fp16",
+}
+
+
+def _split_sections(raw: str) -> dict[str, str]:
+    sections: dict[str, list[str]] = {}
+    current = "ROOT"
+    sections[current] = []
+    for line in raw.replace("\r\n", "\n").split("\n"):
+        m = SECTION_RE.match(line.strip())
+        if m:
+            current = m.group(1)
+            sections.setdefault(current, [])
+            continue
+        sections.setdefault(current, []).append(line)
+    return {k: "\n".join(v).strip() for k, v in sections.items()}
+
+
+def _decode_ioreg_hex_strings(hex_blob: str) -> list[str]:
+    clean = re.sub(r"\s+", "", hex_blob)
+    if not clean or len(clean) % 2 != 0:
+        return []
+    try:
+        raw = bytes.fromhex(clean)
+    except ValueError:
+        return []
+    parts = [p.decode("utf-8", "ignore").strip() for p in raw.split(b"\x00")]
+    return [p for p in parts if p and all(32 <= ord(ch) < 127 for ch in p)]
+
+
+def _parse_sysctl_block(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        key = k.strip().lower()
+        val = v.strip()
+        if key:
+            out[key] = val
+    return out
+
+
+def _parse_sw_vers(text: str, plist_text: str) -> tuple[str, str, str]:
+    name = ""
+    ver = ""
+    build = ""
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        kl = k.strip().lower()
+        if kl == "productname":
+            name = v.strip()
+        elif kl == "productversion":
+            ver = v.strip()
+        elif kl == "buildversion":
+            build = v.strip()
+    if (not name or not ver) and plist_text:
+        kv = {k.strip(): v.strip() for k, v in PLIST_KV_RE.findall(plist_text)}
+        name = name or kv.get("ProductName", "")
+        ver = ver or kv.get("ProductVersion", "")
+        build = build or kv.get("ProductBuildVersion", "")
+    return name, ver, build
+
+
+def _infer_os_family(product_name: str, spoofed_model: str, uname_text: str) -> OsFamily:
+    pn = product_name.lower()
+    sm = spoofed_model.lower()
+    un = uname_text.lower()
+    if "ipados" in pn or sm.startswith("ipad"):
+        return "iPadOS"
+    if "iphone" in pn or "ios" in pn or sm.startswith("iphone"):
+        return "iOS"
+    if "macos" in pn or "mac os" in pn or sm.startswith("mac") or "darwin" in un:
+        return "macOS"
+    return "Other"
+
+
+def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
+    """Parse raw `probe.sh` report into verified OS, hardware, and SoC resolution structures."""
+    sec = _split_sections(raw_text)
+
+    # Optional pre-parsed JSON from `unixnu-probe` binary (ideal for iOS/iPadOS)
+    probe_json: dict[str, Any] = {}
+    if sec.get("UNIXNU_PROBE_JSON"):
+        try:
+            loaded = json.loads(sec["UNIXNU_PROBE_JSON"])
+            if isinstance(loaded, dict):
+                probe_json = loaded
+        except Exception:
+            pass
+
+    sysctl_map = _parse_sysctl_block(sec.get("SYSCTL", ""))
+    sysctl_arm = _parse_sysctl_block(sec.get("SYSCTL_ARM", ""))
+    uname_text = sec.get("UNAME", "")
+    prod_name, prod_ver, prod_build = _parse_sw_vers(
+        sec.get("SW_VERS", ""),
+        sec.get("SYSTEM_VERSION_PLIST", ""),
+    )
+
+    # 1. Extract IODeviceTree:/ compatible & model
+    dt_compatible: list[str] = list(probe_json.get("dt_compatible") or [])
+    dt_model = str(probe_json.get("dt_model") or "")
+    ioreg_plat = sec.get("IOREG_PLATFORM", "")
+    if not dt_compatible and ioreg_plat:
+        dt_compatible, parsed_model = parse_ioreg_text(ioreg_plat)
+        if not dt_model and parsed_model:
+            dt_model = parsed_model
+        if not dt_compatible:
+            m_hex = HEX_COMPAT_RE.search(ioreg_plat)
+            if m_hex:
+                dt_compatible = _decode_ioreg_hex_strings(m_hex.group(1))
+        if not dt_model:
+            m_mhex = HEX_MODEL_RE.search(ioreg_plat)
+            if m_mhex:
+                decoded = _decode_ioreg_hex_strings(m_mhex.group(1))
+                if decoded:
+                    dt_model = decoded[0]
+
+    # Linux / Android Termux fallback (/proc/device-tree/compatible)
+    if not dt_compatible and sec.get("DT_COMPATIBLE"):
+        dt_compatible = [line.strip() for line in sec["DT_COMPATIBLE"].splitlines() if line.strip()][:32]
+    if not dt_model and sec.get("DT_MODEL"):
+        dt_model = sec["DT_MODEL"].strip().splitlines()[0][:128]
+
+    # 2. Extract CPU cores, RAM, page size, kernel version, spoofed model
+    def _int_val(val: str | int | None, default: int) -> int:
+        try:
+            return int(str(val).strip())
+        except Exception:
+            return default
+
+    cpu_cores = _int_val(
+        probe_json.get("cpu_cores")
+        or sysctl_map.get("hw.logicalcpu")
+        or sysctl_map.get("hw.physicalcpu")
+        or sysctl_map.get("hw.ncpu")
+        or sec.get("LINUX_CORES"),
+        8,
+    )
+    cpu_cores = max(1, min(128, cpu_cores))
+
+    mem_bytes = _int_val(sysctl_map.get("hw.memsize"), 0)
+    if probe_json.get("ram_mb"):
+        ram_mb = _int_val(probe_json["ram_mb"], 8192)
+    elif mem_bytes > 0:
+        ram_mb = max(512, round(mem_bytes / (1024 * 1024)))
+    elif sec.get("LINUX_MEM_KB"):
+        ram_mb = max(512, round(_int_val(sec["LINUX_MEM_KB"], 8388608) / 1024))
+    else:
+        ram_mb = 8192
+    ram_mb = max(512, min(524288, ram_mb))
+
+    raw_page = _int_val(probe_json.get("page_size_bytes") or sysctl_map.get("hw.pagesize"), 4096)
+    page_size_bytes = 16384 if raw_page == 16384 else 4096
+
+    kernel_version = str(
+        probe_json.get("kernel_version")
+        or sysctl_map.get("kern.version")
+        or uname_text.splitlines()[0] if uname_text else ""
+    )[:256]
+
+    spoofed_model = str(
+        probe_json.get("spoofed_model")
+        or sysctl_map.get("hw.model")
+        or dt_model
+        or (dt_compatible[0] if dt_compatible else "")
+    )[:64]
+
+    os_family: OsFamily = probe_json.get("os_family") or _infer_os_family(prod_name, spoofed_model, uname_text)
+    os_version = str(probe_json.get("os_version") or prod_ver or sysctl_map.get("kern.osrelease") or "")[:32]
+    os_build = str(probe_json.get("os_build") or prod_build or sysctl_map.get("kern.osversion") or "")[:32]
+
+    # 3. Extract ARM64 ISA features
+    isa_set: set[str] = {str(x).lower() for x in (probe_json.get("isa_features") or []) if x}
+    for k, v in sysctl_arm.items():
+        if v.strip() == "1":
+            mapped = ARM_ISA_MAP.get(k)
+            if mapped:
+                isa_set.add(mapped)
+    isa_features = sorted(isa_set)
+
+    # 4. Extract real GPU / MetalPluginName from IORegistry AGXAccelerator / IOAccelerator
+    ioreg_gpu = sec.get("IOREG_GPU", "")
+    metal_plugins = list(dict.fromkeys(METAL_PLUGIN_RE.findall(ioreg_gpu)))
+    io_providers = list(dict.fromkeys(IO_PROVIDER_RE.findall(ioreg_gpu)))
+    gpu_models = list(dict.fromkeys(MODEL_PROP_RE.findall(ioreg_gpu)))
+
+    gpu_name = ""
+    gpu_backend = "None"
+    if metal_plugins:
+        plugin = metal_plugins[0]
+        gpu_name = plugin
+        if any(tok in plugin.lower() for tok in ("soft", "sw", "llvmpipe")):
+            gpu_backend = "Software"
+        else:
+            gpu_backend = "NativeMetal"
+    elif gpu_models:
+        gpu_name = gpu_models[0]
+        gpu_backend = "NativeMetal" if "apple" in gpu_name.lower() or "adreno" in gpu_name.lower() else "None"
+
+    cpu_compatibles: list[str] = list(probe_json.get("cpu_compatibles") or [])
+    arm_io_compatibles: list[str] = list(probe_json.get("arm_io_compatibles") or [])
+
+    # Also inspect CPU brand string for x86 / non-DT machines
+    cpu_brand = sysctl_map.get("machdep.cpu.brand_string", "")
+
+    resolution = resolve_soc(
+        SocResolveRequest(
+            dt_compatible=dt_compatible,
+            dt_model=dt_model,
+            cpu_compatibles=cpu_compatibles,
+            arm_io_compatibles=arm_io_compatibles,
+            isa_features=isa_features,
+            gpu_renderer=" ".join([gpu_name, *metal_plugins, *io_providers, cpu_brand]).strip(),
+            gpu_name=gpu_name,
+            os_family=os_family,
+            kernel_version=kernel_version,
+            page_size_bytes=page_size_bytes,
+        )
+    )
+
+    if resolution.gpu_hint and gpu_name and resolution.gpu_hint.lower() not in gpu_name.lower():
+        gpu_name = f"{resolution.gpu_hint} ({gpu_name})"
+    elif not gpu_name and resolution.gpu_hint and gpu_backend == "NativeMetal":
+        gpu_name = resolution.gpu_hint
+
+    os_info = {
+        "family": os_family,
+        "version": os_version,
+        "build": os_build,
+        "kernel_version": kernel_version,
+        "page_size_bytes": page_size_bytes,
+        "spoofed_model": spoofed_model,
+    }
+    hardware_info = {
+        "dt_compatible": dt_compatible,
+        "dt_model": dt_model,
+        "cpu_compatibles": cpu_compatibles,
+        "arm_io_compatibles": arm_io_compatibles,
+        "isa_features": isa_features,
+        "cpu_cores": cpu_cores,
+        "ram_mb": ram_mb,
+        "gpu_name": gpu_name,
+        "gpu_renderer": " / ".join(x for x in [gpu_name, *io_providers] if x),
+        "gpu_backend": gpu_backend,
+        "metal_plugins": metal_plugins,
+        "io_providers": io_providers,
+    }
+
+    return {
+        "os": os_info,
+        "hardware": hardware_info,
+        "resolution": resolution.model_dump(),
+        "has_device_tree": bool(dt_compatible),
+    }

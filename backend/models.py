@@ -77,6 +77,7 @@ class SubmissionCreate(BaseModel):
     submitter: str = Field(default="anonymous", max_length=64)
     board_repo: str = Field(default="", max_length=160)
     board_name: str = Field(default="", max_length=64)
+    probe_token: str = Field(default="", max_length=128)
     notes: str = Field(default="", max_length=280)
     os: OsInfo
     hardware: HardwareProbe

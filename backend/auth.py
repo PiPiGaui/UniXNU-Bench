@@ -248,6 +248,16 @@ def get_session_user(db: Database, request: Request) -> dict[str, Any] | None:
     return db.get_valid_session(token_hash)
 
 
+def renew_session(db: Database, request: Request) -> str | None:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    if not raw_token:
+        return None
+    token_hash = _hash_token(raw_token)
+    new_expires = (_now_utc() + timedelta(seconds=settings.session_ttl_seconds)).isoformat()
+    db.touch_session(token_hash, new_expires)
+    return raw_token
+
+
 def revoke_session(db: Database, request: Request) -> None:
     raw_token = request.cookies.get(settings.session_cookie_name)
     if not raw_token:

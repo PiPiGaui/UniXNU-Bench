@@ -217,7 +217,12 @@ def _is_masked_apple_gpu(gpu_text: str) -> bool:
         return True
     if low in {"apple gpu", "apple inc.", "apple software renderer", "metal"}:
         return True
-    return bool(re.search(r"angle\s*\([^)]*apple gpu", low))
+    if re.search(r"angle\s*\([^)]*apple gpu", low):
+        return True
+    # Safari/WebKit + WebGPU often reports "Apple GPU / adreno adreno adreno adreno" with no GPU model digits
+    if "apple gpu" in low and not re.search(r"\b(?:adreno\s*\d{3}|m\d+|a\d+|rtx|rx\s*\d|gtx)\b", low):
+        return True
+    return False
 
 
 def resolve_soc(req: SocResolveRequest) -> SocResolution:

@@ -183,11 +183,21 @@ const state = {
   overrides: { claimed_soc: "", claimed_device: "", os_family: "", ioreg_text: "" },
   abortCtrl: null,
 
-  boardCategory: "overall",
+    boardCategory: "overall",
   boardOs: "all",
+  boardVerifiedOnly: true,
   boardQuery: "",
   boardData: null,
   knownSocs: [],
+
+  probe: {
+    status: "idle", // idle | listening | verified
+    token: "",
+    command: "",
+    expires_at: "",
+    session: null,
+  },
+  probePollTimer: null,
 };
 
 const appEl = document.getElementById("app");
@@ -331,24 +341,27 @@ function renderDetectBar() {
   }
   const { source, os, hardware, capabilities, resolution } = state.detected;
   const disp = capabilities?.display || {};
+  const isTerminalVerified = state.probe.status === "verified";
   const socLabel = resolution.soc_id !== "UNKNOWN"
     ? `${resolution.soc_id}${state.lang === "zh" && resolution.soc_name_zh !== resolution.soc_id ? ` · ${resolution.soc_name_zh}` : ""}`
-    : (state.lang === "zh" ? "未识别 SoC（可修正）" : "Unknown SoC");
+    : (state.lang === "zh" ? "未识别 SoC" : "Unknown SoC");
 
-  const srcBadge = source === "iodt_probe"
-    ? `<span class="badge badge-verified">${L("iodtBadge")}</span>`
-    : source === "repo_link"
-      ? `<span class="badge badge-verified">${L("repoBadge")}</span>`
-      : resolution.soc_id !== "UNKNOWN"
-        ? `<span class="badge badge-verified">${L("gpuBadge")}</span>`
-        : `<span class="badge badge-warn">${L("browserBadge")}</span>`;
+  const srcBadge = isTerminalVerified
+    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验" : "✓ Terminal Verified"}</span>`
+    : source === "iodt_probe"
+      ? `<span class="badge badge-verified">${L("iodtBadge")}</span>`
+      : source === "repo_link"
+        ? `<span class="badge badge-verified">${L("repoBadge")}</span>`
+        : resolution.soc_id !== "UNKNOWN"
+          ? `<span class="badge badge-verified">${L("gpuBadge")}</span>`
+          : `<span class="badge badge-warn">${L("browserBadge")}</span>`;
 
-  const safariMaskTip = resolution.soc_id === "UNKNOWN" && resolution.method === "Safari Masked GPU"
+  const safariMaskTip = !isTerminalVerified && resolution.soc_id === "UNKNOWN" && resolution.method === "Safari Masked GPU"
     ? `<div class="detect-tip">
          ${
            state.lang === "zh"
-             ? `Safari/WebKit 隐私屏蔽了真实 GPU 型号（仅返回 <code>Apple GPU</code>），网页无法直读 IOKit：<strong>登录 GitHub 可自动关联你的 UniXNU-xxxx 仓库识别芯片</strong>，或点右上角「修正机型」粘贴 <code>ioreg</code> 真机设备树。`
-             : `Safari/WebKit masks WebGL renderer to <code>Apple GPU</code> and blocks IOKit: <strong>Sign in with GitHub to auto-link your UniXNU-xxxx repo</strong>, or click "Edit Device" to paste macOS <code>ioreg</code> output.`
+             ? `Safari/WebKit 隐私屏蔽了真实 GPU 型号（仅返回 <code>Apple GPU</code>）：请使用下方 <strong>「终端真机硬件核验」</strong> 读取真实 <code>IODeviceTree</code> SoC 公平上榜。`
+             : `Safari/WebKit masks WebGL to <code>Apple GPU</code>: use <strong>Terminal Hardware Verification</strong> below to read exact <code>IODeviceTree</code> SoC.`
          }
        </div>`
     : "";
@@ -369,13 +382,13 @@ function renderDetectBar() {
       </div>
       <div style="display:flex;gap:6px">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-hw">${L("hwDetailBtn")} ${state.showHwDrawer ? "▲" : "▼"}</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>
+        ${isTerminalVerified ? "" : `<button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>`}
       </div>
     </div>
     ${safariMaskTip}
     ${state.showHwDrawer ? renderHwDrawer(state.detected) : ""}
     ${
-      state.showOverride
+      state.showOverride && !isTerminalVerified
         ? `
           <div class="override-panel">
             <div>
@@ -536,6 +549,11 @@ function renderStudioBody() {
                  </span>`
               : ""
           }
+          ${
+            state.probe.status === "verified"
+              ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 真机硬件已核验 · 进入正式榜" : "✓ Verified Hardware · Official Board"}</span>`
+              : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验 · 仅进入未核验区" : "Unverified · Unverified Tier"}</span>`
+          }
           ${(() => {
             const repos = state.auth.user?.unixnu_repos || [];
             if (!repos.length) return "";
@@ -600,6 +618,12 @@ function renderStudioBody() {
         : ""
     }
 
+    ${
+      state.auth.authenticated && state.auth.user
+        ? renderProbePanel()
+        : ""
+    }
+
     <div class="mode-selector" role="radiogroup" aria-label="Benchmark Mode">
       ${MODES.map(
         (m) => `
@@ -613,15 +637,36 @@ function renderStudioBody() {
     <div class="start-wrap">
       ${
         state.auth.authenticated
-          ? `
-            <button type="button" class="start-btn" id="btn-start-bench">
-              <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
-                <path d="M5.5 3.8a1 1 0 0 1 1.52-.85l9.5 6.2a1 1 0 0 1 0 1.7l-9.5 6.2A1 1 0 0 1 5.5 16.2V3.8Z" />
-              </svg>
-              <span>${L("startBtn")}</span>
-            </button>
-            <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
-          `
+          ? state.probe.status === "verified"
+            ? `
+              <button type="button" class="start-btn" id="btn-start-bench">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+                  <path d="M5.5 3.8a1 1 0 0 1 1.52-.85l9.5 6.2a1 1 0 0 1 0 1.7l-9.5 6.2A1 1 0 0 1 5.5 16.2V3.8Z" />
+                </svg>
+                <span>${state.lang === "zh" ? "开始真机核验跑分" : "Start Verified Benchmark"}</span>
+              </button>
+              <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
+            `
+            : `
+              <button type="button" class="start-btn" id="btn-start-probe-cta">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 6l4 4-4 4M10 14h6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>${
+                  state.probe.status === "listening"
+                    ? (state.lang === "zh" ? "等待终端执行核验指令中…" : "Waiting for Terminal Probe…")
+                    : (state.lang === "zh" ? "终端真机核验后开始跑分（推荐）" : "Verify Real SoC via Terminal First")
+                }</span>
+              </button>
+              <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
+              <button type="button" class="unverified-link" id="btn-start-unverified">
+                ${
+                  state.lang === "zh"
+                    ? "无终端环境（如 iOS / iPadOS）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
+                    : "No Terminal (iOS / iPadOS) — Run Unverified (tagged Unverified, separated from official board)"
+                }
+              </button>
+            `
           : `
             <button type="button" class="start-btn github-gate" id="btn-gh-login-start">
               <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
@@ -642,6 +687,60 @@ function renderStudioBody() {
       }
     </div>
   `;
+}
+
+function renderProbePanel() {
+  const p = state.probe;
+  if (p.status === "verified" && p.session) {
+    const res = p.session.resolution || {};
+    const osI = p.session.os || {};
+    const hwI = p.session.hardware || {};
+    return `
+      <div class="probe-card probe-verified">
+        <div class="probe-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验通过 · 不可篡改" : "✓ Terminal Hardware Verified"}</span>
+            <strong class="mono" style="font-size:13px">${escapeHtml(res.soc_id || "UNKNOWN")}</strong>
+            <span style="font-size:12.5px;color:var(--text-secondary)">${escapeHtml(state.lang === "zh" ? res.device_name_zh || res.device_name : res.device_name || "")}</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reverify-probe">${state.lang === "zh" ? "重新核验" : "Re-verify"}</button>
+        </div>
+        <div class="probe-meta mono">
+          <span>${escapeHtml(osI.family || "")} ${escapeHtml(osI.version || "")} · ${osI.page_size_bytes === 16384 ? "16K" : "4K"}</span>
+          <span>${hwI.cpu_cores || "?"}C / ${Math.round((hwI.ram_mb || 0) / 1024)}G</span>
+          ${hwI.gpu_name ? `<span>GPU: ${escapeHtml(hwI.gpu_name)}</span>` : ""}
+          <span>${escapeHtml(res.method || "")}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  if (p.status === "listening" && p.command) {
+    return `
+      <div class="probe-card probe-listening">
+        <div class="probe-head">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="pulse-dot"></span>
+            <strong style="font-size:13px">${state.lang === "zh" ? "正在监听终端回传真机硬件信息…" : "Listening for terminal hardware probe…"}</strong>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-probe-cmd">${state.lang === "zh" ? "复制指令" : "Copy Command"}</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-probe">${state.lang === "zh" ? "取消" : "Cancel"}</button>
+          </div>
+        </div>
+        <code class="ioreg-cmd" style="margin-top:8px;user-select:all">${escapeHtml(p.command)}</code>
+        <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted)">
+          ${
+            state.lang === "zh"
+              ? "在平板 / macOS 终端粘贴执行上方指令（开源脚本、仅定向读取 IODeviceTree / sysctl / MetalPluginName，约 0.4 秒），完成后本页面将自动亮绿灯解锁跑分。"
+              : "Paste and run in your UniXNU macOS / SSH terminal (~0.4s, reads IODeviceTree / sysctl / MetalPluginName). This page auto-unlocks upon completion."
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  return "";
 }
 
 function updateLiveProgressUI(prog) {
@@ -697,6 +796,13 @@ function renderLeaderboardRows() {
   if (!data) return `<div class="empty-state">Loading…</div>`;
   const items = data.items || [];
   if (!items.length) {
+    const extraHint = state.boardVerifiedOnly && (data.unverified_total || 0) > 0
+      ? `<div style="margin-top:8px"><button type="button" class="btn btn-sm" id="btn-show-unverified-board">${
+          state.lang === "zh"
+            ? `另有 ${data.unverified_total} 条未核验记录，点击切换查看`
+            : `View ${data.unverified_total} unverified run(s)`
+        }</button></div>`
+      : "";
     return `
       <div class="empty-hero">
         <div class="empty-icon">
@@ -707,6 +813,7 @@ function renderLeaderboardRows() {
         </div>
         <div style="font-size:15px;font-weight:700;color:var(--text-primary)">${L("emptyTitle")}</div>
         <div style="font-size:13px;max-width:460px">${L("empty")}</div>
+        ${extraHint}
       </div>
     `;
   }
@@ -757,6 +864,11 @@ function renderLeaderboardRows() {
                     }
                   </div>
                   <div class="device-tags">
+                    ${
+                      item.verified_hw
+                        ? `<span class="badge badge-verified" title="${escapeHtml(item.probe_source || "")}">${state.lang === "zh" ? "✓ 真机核验" : "✓ Verified"}</span>`
+                        : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
+                    }
                     <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">SoC: ${escapeHtml(item.soc.id)}</span>
                     ${osBadgeHtml(item.os)}
                     ${pageBadgeHtml(item.os.page_size_bytes)}
@@ -799,8 +911,10 @@ function renderAuthSlot() {
       <button type="button" class="icon-pill" id="btn-gh-logout">${L("ghLogoutBtn")}</button>
     `;
     slot.querySelector("#btn-gh-logout")?.addEventListener("click", async () => {
+      stopProbePolling();
       await api.logout().catch(() => {});
       state.auth = { ...state.auth, authenticated: false, user: null };
+      state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
       state.phase = "idle";
       state.lastResult = null;
       render();
@@ -855,6 +969,14 @@ function render() {
 
         <div class="board-tools">
           <div class="os-pills">
+            <button type="button" class="os-pill ${state.boardVerifiedOnly ? "active" : ""}" data-board-verified="1">
+              ${state.lang === "zh" ? "✓ 已核验真机" : "✓ Verified"}${state.boardData ? ` (${state.boardData.verified_total || 0})` : ""}
+            </button>
+            <button type="button" class="os-pill ${!state.boardVerifiedOnly ? "active" : ""}" data-board-verified="0">
+              ${state.lang === "zh" ? "含未核验" : "All"}${state.boardData ? ` (${(state.boardData.verified_total || 0) + (state.boardData.unverified_total || 0)})` : ""}
+            </button>
+          </div>
+          <div class="os-pills">
             ${["all", "macOS", "iPadOS", "iOS"]
               .map(
                 (os) => `
@@ -864,7 +986,7 @@ function render() {
               )
               .join("")}
           </div>
-          <input type="search" id="board-search" class="input" style="width:210px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
+          <input type="search" id="board-search" class="input" style="width:200px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
         </div>
       </div>
 
@@ -928,6 +1050,23 @@ function bindEvents() {
   });
 
   appEl.querySelector("#btn-start-bench")?.addEventListener("click", startBenchmark);
+  appEl.querySelector("#btn-start-probe-cta")?.addEventListener("click", startProbeSession);
+  appEl.querySelector("#btn-reverify-probe")?.addEventListener("click", startProbeSession);
+  appEl.querySelector("#btn-start-unverified")?.addEventListener("click", startBenchmark);
+  appEl.querySelector("#btn-cancel-probe")?.addEventListener("click", cancelProbeSession);
+  appEl.querySelector("#btn-copy-probe-cmd")?.addEventListener("click", async () => {
+    if (!state.probe.command) return;
+    try {
+      await navigator.clipboard.writeText(state.probe.command);
+      showToast(state.lang === "zh" ? "已复制终端核验指令，请在平板终端粘贴执行" : "Copied terminal probe command");
+    } catch {
+      showToast(state.probe.command);
+    }
+  });
+  appEl.querySelector("#btn-show-unverified-board")?.addEventListener("click", () => {
+    state.boardVerifiedOnly = false;
+    refreshLeaderboard();
+  });
   appEl.querySelector("#btn-gh-login-start")?.addEventListener("click", triggerGithubLogin);
   appEl.querySelector("#btn-rerun-bench")?.addEventListener("click", () => {
     state.phase = "idle";
@@ -947,6 +1086,13 @@ function bindEvents() {
   appEl.querySelectorAll("[data-board-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.boardCategory = btn.dataset.boardCat;
+      refreshLeaderboard();
+    });
+  });
+
+  appEl.querySelectorAll("[data-board-verified]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.boardVerifiedOnly = btn.dataset.boardVerified === "1";
       refreshLeaderboard();
     });
   });
@@ -1053,6 +1199,7 @@ async function publishResult() {
       submitter: state.auth.user?.login || "github-user",
       board_repo: chosenRepo?.repo || "",
       board_name: chosenRepo?.board || "",
+      probe_token: state.probe.status === "verified" ? state.probe.token : "",
       notes: `${L(MODES.find((m) => m.id === state.selectedMode)?.key || "modeOverall")} · ${Object.keys(sc.subtests || {}).length} subtests`,
       os,
       hardware: hwWithDiag,
@@ -1067,6 +1214,7 @@ async function publishResult() {
     const created = await api.submitRun(payload);
     state.lastPublishedId = created.id;
     state.boardCategory = state.selectedMode;
+    state.boardVerifiedOnly = Boolean(created.verified_hw);
     if (state.boardOs !== "all" && state.boardOs !== created.os.family) {
       state.boardOs = "all";
     }
@@ -1086,24 +1234,11 @@ async function refreshLeaderboard() {
   state.boardData = await api.getLeaderboard({
     category: state.boardCategory,
     os_family: state.boardOs,
+    verified_only: state.boardVerifiedOnly ? "true" : "false",
     q: state.boardQuery,
     limit: 60,
   });
-  const wrap = appEl.querySelector("#board-table-wrap");
-  if (wrap) {
-    wrap.innerHTML = renderLeaderboardRows();
-    wrap.querySelectorAll("[data-open-modal]").forEach((row) => {
-      row.addEventListener("click", () => openRunModal(row.dataset.openModal));
-    });
-    appEl.querySelectorAll("[data-board-cat]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.boardCat === state.boardCategory);
-    });
-    appEl.querySelectorAll("[data-board-os]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.boardOs === state.boardOs);
-    });
-  } else {
-    render();
-  }
+  render();
 }
 
 async function openRunModal(runId) {
@@ -1159,6 +1294,11 @@ async function openRunModal(runId) {
               </div>
               <h2 style="margin:0;font-size:19px;font-weight:800">${escapeHtml(localizedDevice(run.device))}</h2>
               <div class="device-tags" style="margin-top:8px">
+                ${
+                  run.verified_hw
+                    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验" : "✓ Verified Hardware"}</span>`
+                    : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
+                }
                 <span class="badge badge-soc">SoC: ${escapeHtml(run.soc.id)}</span>
                 ${osBadgeHtml(run.os)}
                 ${pageBadgeHtml(run.os.page_size_bytes)}
@@ -1287,6 +1427,108 @@ function activeRepoHints() {
   };
 }
 
+function applyVerifiedProbeToDetected(session) {
+  if (!session || !state.detected) return;
+  const pOs = session.os || {};
+  const pHw = session.hardware || {};
+  const pRes = session.resolution || {};
+  state.detected = {
+    ...state.detected,
+    source: "iodt_probe",
+    os: {
+      ...state.detected.os,
+      ...pOs,
+    },
+    hardware: {
+      ...state.detected.hardware,
+      dt_compatible: pHw.dt_compatible || [],
+      dt_model: pHw.dt_model || "",
+      cpu_compatibles: pHw.cpu_compatibles || [],
+      arm_io_compatibles: pHw.arm_io_compatibles || [],
+      isa_features: pHw.isa_features || [],
+      cpu_cores: pHw.cpu_cores || state.detected.hardware.cpu_cores,
+      ram_mb: pHw.ram_mb || state.detected.hardware.ram_mb,
+      gpu_name: pHw.gpu_name || state.detected.hardware.gpu_name,
+      gpu_renderer: pHw.gpu_renderer || state.detected.hardware.gpu_renderer,
+      gpu_backend:
+        pHw.gpu_backend === "NativeMetal" || pHw.gpu_backend === "Software"
+          ? pHw.gpu_backend
+          : state.detected.hardware.gpu_backend,
+    },
+    resolution: pRes.soc_id ? pRes : state.detected.resolution,
+  };
+}
+
+function stopProbePolling() {
+  if (state.probePollTimer) {
+    clearInterval(state.probePollTimer);
+    state.probePollTimer = null;
+  }
+}
+
+function cancelProbeSession() {
+  stopProbePolling();
+  state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+  render();
+}
+
+async function startProbeSession() {
+  if (!state.auth.authenticated) {
+    triggerGithubLogin();
+    return;
+  }
+  stopProbePolling();
+  try {
+    const created = await api.createProbeSession();
+    state.probe = {
+      status: "listening",
+      token: created.token,
+      command: created.command,
+      expires_at: created.expires_at,
+      session: null,
+    };
+    render();
+    try {
+      await navigator.clipboard.writeText(created.command);
+      showToast(state.lang === "zh" ? "已启动监听并自动复制终端指令，请在终端粘贴回车" : "Listening & copied probe command to clipboard");
+    } catch {}
+
+    state.probePollTimer = setInterval(async () => {
+      if (state.probe.status !== "listening" || !state.probe.token) {
+        stopProbePolling();
+        return;
+      }
+      try {
+        const ps = await api.getProbeSession(state.probe.token);
+        if (ps.status === "verified") {
+          stopProbePolling();
+          state.probe = {
+            ...state.probe,
+            status: "verified",
+            session: ps,
+          };
+          applyVerifiedProbeToDetected(ps);
+          showToast(
+            state.lang === "zh"
+              ? `✓ 真机硬件核验成功：${ps.resolution?.soc_id || "Verified"}`
+              : `✓ Hardware verified: ${ps.resolution?.soc_id || "Verified"}`
+          );
+          render();
+        }
+      } catch (err) {
+        if (err.status === 404) {
+          stopProbePolling();
+          state.probe = { status: "idle", token: "", command: "", expires_at: "", session: null };
+          showToast(state.lang === "zh" ? "核验会话已过期，请重新生成指令" : "Probe session expired");
+          render();
+        }
+      }
+    }, 1200);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 async function boot() {
   initChrome();
   const qs = new URLSearchParams(window.location.search);
@@ -1297,7 +1539,12 @@ async function boot() {
   render();
   const [me, boardData, catalog] = await Promise.all([
     api.getMe().catch(() => ({ authenticated: false, oauth_configured: false, callback_url: "", user: null })),
-    api.getLeaderboard({ category: state.boardCategory, os_family: state.boardOs, limit: 60 }),
+    api.getLeaderboard({
+      category: state.boardCategory,
+      os_family: state.boardOs,
+      verified_only: state.boardVerifiedOnly ? "true" : "false",
+      limit: 60,
+    }),
     api.getCatalogSocs().catch(() => ({ items: [] })),
   ]);
   state.auth = me;
@@ -1307,6 +1554,19 @@ async function boot() {
   state.boardData = boardData;
   state.knownSocs = catalog.items || [];
   state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
+  if (me?.authenticated) {
+    const latest = await api.getLatestProbe().catch(() => null);
+    if (latest?.verified && latest.session) {
+      state.probe = {
+        status: "verified",
+        token: latest.session.token,
+        command: "",
+        expires_at: latest.session.expires_at,
+        session: latest.session,
+      };
+      applyVerifiedProbeToDetected(latest.session);
+    }
+  }
   render();
 }
 

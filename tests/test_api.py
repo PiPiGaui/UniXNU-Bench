@@ -94,45 +94,148 @@ def test_github_oauth_flow_and_authenticated_benchmark(client: TestClient, monke
     bad_cb = client.get("/auth/github/callback?code=valid_gh_code&state=forged", follow_redirects=False)
     assert bad_cb.status_code == 400
 
-    # 3. Valid callback creates session cookie
+    # 3. Valid callback creates persistent 30-day session cookie
     cb = client.get(f"/auth/github/callback?code=valid_gh_code&state={state}", follow_redirects=False)
     assert cb.status_code == 302
     assert "uxb_session" in cb.cookies
+    set_cookie_hdr = cb.headers.get("set-cookie", "")
+    assert "Max-Age=2592000" in set_cookie_hdr
+    assert "HttpOnly" in set_cookie_hdr
 
-    me = client.get("/auth/me").json()
+    # Duplicate callback hit while already holding valid cookie redirects cleanly instead of 400
+    dup_cb = client.get(f"/auth/github/callback?code=valid_gh_code&state={state}", follow_redirects=False)
+    assert dup_cb.status_code == 302
+
+    me_resp = client.get("/auth/me")
+    assert "no-store" in me_resp.headers.get("cache-control", "")
+    me = me_resp.json()
     assert me["authenticated"] is True
+    assert me["session_ttl_days"] == 30
     assert me["user"]["login"] == "PiPiGaui"
 
-    # 4. Authorized to start benchmark & submit real score
+    # 4. Terminal hardware attestation flow (/probe.sh + session + report + tamper-proof lock)
+    sh_resp = client.get("/probe.sh")
+    assert sh_resp.status_code == 200
+    assert "IOPlatformExpertDevice" in sh_resp.text
+    assert "AGXAccelerator" in sh_resp.text
+
+    ps = client.post("/api/v1/probe/session").json()
+    probe_token = ps["token"]
+    assert ps["status"] == "pending"
+    assert probe_token in ps["command"]
+
+    raw_probe = """===UNAME===
+Darwin baldur-mac 27.3.0 Darwin Kernel Version 27.3.0: DEVELOPMENT_ARM64_BCM2837 arm64
+===SW_VERS===
+ProductName:\t\tmacOS
+ProductVersion:\t\t27.3
+BuildVersion:\t\t26C5035r
+===SYSCTL===
+hw.physicalcpu: 8
+hw.logicalcpu: 8
+hw.memsize: 17179869184
+hw.pagesize: 4096
+kern.version: Darwin Kernel Version 27.3.0: DEVELOPMENT_ARM64_BCM2837
+hw.model: Mac17,11
+===SYSCTL_ARM===
+hw.optional.advsimd: 1
+hw.optional.arm.FEAT_DotProd: 1
+hw.optional.arm.FEAT_I8MM: 1
+hw.optional.arm.FEAT_BF16: 1
+hw.optional.arm.FEAT_AES: 1
+hw.optional.arm.FEAT_SHA3: 1
+===IOREG_PLATFORM===
+    "model" = <"Mac17,11">
+    "compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">
+===IOREG_GPU===
+    "IOClass" = "AGXAccelerator"
+    "IOProviderClass" = "NativeAdrenoGpu"
+    "MetalPluginName" = "NativeAdrenoMetal"
+"""
+    rep = client.post(
+        f"/api/v1/probe/session/{probe_token}/report",
+        content=raw_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain; charset=utf-8"},
+    )
+    assert rep.status_code == 200
+    rep_json = rep.json()
+    assert rep_json["soc_id"] == "SM8850P"
+    assert rep_json["board"] == "baldur"
+    assert rep_json["confidence"] == "high"
+    assert rep_json["is_unixnu"] is True
+
+    polled = client.get(f"/api/v1/probe/session/{probe_token}").json()
+    assert polled["status"] == "verified"
+    assert polled["resolution"]["soc_id"] == "SM8850P"
+
+    latest = client.get("/api/v1/probe/latest").json()
+    assert latest["verified"] is True
+    assert latest["session"]["token"] == probe_token
+
+    # 5. Authorized to start benchmark & submit TAMPER-PROOF verified score
     start = client.post("/api/v1/bench/start", json={"mode": "overall"})
     assert start.status_code == 200
     assert start.json()["authorized"] is True
 
+    # Deliberately try forging claimed_soc / dt_compatible / os in client body: server MUST override with terminal probe!
     created = client.post(
         "/api/v1/submissions",
         json={
             "schema_version": "1.0",
             "mode": "overall",
             "client_version": "web-2.0",
-            "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 4096},
+            "probe_token": probe_token,
+            "os": {"family": "Other", "version": "0.0", "page_size_bytes": 16384},
             "hardware": {
-                "dt_compatible": ["K114cAP", "lenovo,baldur", "qcom,sm8850"],
-                "cpu_cores": 8,
-                "ram_mb": 16384,
-                "gpu_name": "Adreno 840v2",
-                "gpu_backend": "NativeMetal",
-                "isa_features": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+                "dt_compatible": ["fake,spoofed"],
+                "claimed_soc": "Apple M9 Ultra",
+                "cpu_cores": 2,
+                "ram_mb": 1024,
+                "gpu_name": "Apple GPU",
+                "gpu_backend": "WebGL2",
             },
             "scores": {"cpu_single": 3380, "cpu_multi": 10620, "memory": 8420, "gpu": 14250},
         },
     )
     assert created.status_code == 201
     run = created.json()
+    assert run["verified_hw"] is True
+    assert run["probe_source"] == "terminal_probe"
     assert run["soc"]["id"] == "SM8850P"
+    assert run["os"]["family"] == "macOS"
+    assert run["os"]["page_size_bytes"] == 4096
+    assert run["device"]["cpu_cores"] == 8
+    assert run["device"]["ram_mb"] == 16384
+    assert run["device"]["gpu_backend"] == "NativeMetal"
     assert run["author"]["login"] == "PiPiGaui"
     assert run["author"]["board_repo"] == "PiPiGaui/UniXNU-baldur"
     assert run["author"]["adapted_board"] == "baldur"
     assert run["adaptation"]["checks"]["metal"] == "ok"
+
+    # 6. Unverified browser run stays separated from default verified leaderboard
+    unverified = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "client_version": "web-2.0",
+            "os": {"family": "iOS", "version": "16.5", "page_size_bytes": 16384},
+            "hardware": {"cpu_cores": 8, "ram_mb": 8192, "gpu_name": "Apple GPU", "gpu_backend": "WebGL2"},
+            "scores": {"cpu_single": 2100, "cpu_multi": 6100, "memory": 5100, "gpu": 6200},
+        },
+    )
+    assert unverified.status_code == 201
+    assert unverified.json()["verified_hw"] is False
+
+    lb_verified = client.get("/api/v1/leaderboard").json()
+    assert lb_verified["verified_only"] is True
+    assert lb_verified["total"] == 1
+    assert lb_verified["verified_total"] == 1
+    assert lb_verified["unverified_total"] == 1
+    assert lb_verified["items"][0]["verified_hw"] is True
+
+    lb_all = client.get("/api/v1/leaderboard?verified_only=false").json()
+    assert lb_all["total"] == 2
 
     # Also test parse_unixnu_repos directly
     parsed = app_auth.parse_unixnu_repos(
@@ -170,10 +273,10 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     res_tm = resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840"))
     assert res_tm.soc_id == "SM8850"
 
-    # Safari on UniXNU macOS masks WebGL renderer to "Apple GPU" -> links logged-in UniXNU-baldur repo
+    # Safari on UniXNU macOS masks WebGL renderer to "Apple GPU" (and WebGPU to "adreno adreno ...") -> links UniXNU-baldur
     res_safari = resolve_soc(
         SocResolveRequest(
-            gpu_renderer="Apple GPU",
+            gpu_renderer="Apple GPU / adreno adreno adreno adreno",
             os_family="macOS",
             board_hint="baldur",
             soc_hint="SM8850P",

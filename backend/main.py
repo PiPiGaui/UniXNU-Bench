@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -18,6 +19,7 @@ from . import auth
 from .config import settings
 from .database import Database
 from .models import RunMode, SocResolution, SocResolveRequest, SubmissionCreate
+from .probe_parser import parse_terminal_probe
 from .soc_resolver import get_catalog, resolve_soc
 
 logger = logging.getLogger("uvicorn.error")
@@ -71,13 +73,35 @@ def healthz() -> dict[str, Any]:
     }
 
 
+def _set_persistent_session_cookie(resp: Response, request: Request, raw_session: str) -> None:
+    is_https = (request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
+    expires_dt = datetime.now(timezone.utc) + timedelta(seconds=settings.session_ttl_seconds)
+    resp.set_cookie(
+        key=settings.session_cookie_name,
+        value=raw_session,
+        max_age=settings.session_ttl_seconds,
+        expires=expires_dt,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        path="/",
+    )
+
+
 @app.get("/auth/me", tags=["auth"])
-def auth_me(request: Request) -> dict[str, Any]:
+def auth_me(request: Request, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response.headers["Pragma"] = "no-cache"
     user = auth.get_session_user(db, request)
+    if user is not None:
+        raw_token = auth.renew_session(db, request)
+        if raw_token:
+            _set_persistent_session_cookie(response, request, raw_token)
     return {
         "authenticated": user is not None,
         "oauth_configured": settings.oauth_configured,
         "callback_url": auth.build_callback_url(request),
+        "session_ttl_days": settings.session_ttl_seconds // 86400,
         "user": user,
     }
 
@@ -85,7 +109,9 @@ def auth_me(request: Request) -> dict[str, Any]:
 @app.get("/auth/github/login", tags=["auth"])
 def auth_github_login(request: Request) -> RedirectResponse:
     url = auth.create_oauth_login_url(db, request)
-    return RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
+    resp = RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.get("/auth/github/callback", tags=["auth"])
@@ -102,23 +128,18 @@ async def auth_github_callback(
     if not code or not state:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing OAuth code or state")
     if not db.consume_oauth_state(state):
+        # Gracefully handle browser reload / duplicate callback when session cookie is already set
+        if auth.get_session_user(db, request) is not None:
+            return RedirectResponse(url=home_url, status_code=status.HTTP_302_FOUND)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired OAuth state")
 
     callback_url = auth.build_callback_url(request)
     user = await auth.exchange_code_for_github_user(code, callback_url)
     raw_session = auth.create_user_session(db, user)
 
-    is_https = (request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
     resp = RedirectResponse(url=home_url, status_code=status.HTTP_302_FOUND)
-    resp.set_cookie(
-        key=settings.session_cookie_name,
-        value=raw_session,
-        max_age=settings.session_ttl_seconds,
-        httponly=True,
-        samesite="lax",
-        secure=is_https,
-        path="/",
-    )
+    resp.headers["Cache-Control"] = "no-store"
+    _set_persistent_session_cookie(resp, request, raw_session)
     return resp
 
 
@@ -127,6 +148,194 @@ def auth_logout(request: Request, response: Response) -> dict[str, bool]:
     auth.revoke_session(db, request)
     response.delete_cookie(key=settings.session_cookie_name, path="/")
     return {"ok": True}
+
+
+def _build_public_base_url(request: Request) -> str:
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    prefix = auth.get_base_prefix(request)
+    return f"{scheme}://{host}{prefix}"
+
+
+# ---- Terminal Hardware Attestation (Real SoC / IODeviceTree Live Handshake) ----
+@app.get("/probe.sh", response_class=PlainTextResponse, include_in_schema=False)
+def serve_probe_script(request: Request) -> PlainTextResponse:
+    base_url = _build_public_base_url(request)
+    script = f"""#!/bin/sh
+# UniXNU-Bench Hardware Attestation Probe (Open-Source · BSD-2-Clause-Patent)
+# Reads real IODeviceTree, MetalPluginName, sysctl & ISA flags (targeted -d 1 queries only).
+set -u
+TOKEN="${{1:-}}"
+if [ -z "$TOKEN" ]; then
+  echo "Usage: curl -fsSL {base_url}/probe.sh | sh -s -- <PROBE_TOKEN>" >&2
+  exit 1
+fi
+REPORT_URL="{base_url}/api/v1/probe/session/${{TOKEN}}/report"
+
+collect_report() {{
+  echo "===UNAME==="
+  uname -a 2>/dev/null || true
+
+  echo "===SW_VERS==="
+  if command -v sw_vers >/dev/null 2>&1; then
+    sw_vers 2>/dev/null || true
+  fi
+
+  echo "===SYSTEM_VERSION_PLIST==="
+  if [ -r /System/Library/CoreServices/SystemVersion.plist ]; then
+    cat /System/Library/CoreServices/SystemVersion.plist 2>/dev/null || true
+  fi
+
+  echo "===SYSCTL==="
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl hw.physicalcpu hw.logicalcpu hw.ncpu hw.memsize hw.pagesize \\
+      kern.version kern.osversion kern.ostype kern.osrelease hw.machine hw.model \\
+      machdep.cpu.brand_string 2>/dev/null || true
+  fi
+
+  echo "===SYSCTL_ARM==="
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl hw.optional.arm hw.optional.advsimd hw.optional.neon \\
+      hw.optional.armv8_crc32 hw.optional.armv8_1_atomics hw.optional.armv8_2_sha3 hw.optional.armv8_2_fhm 2>/dev/null || true
+  fi
+
+  echo "===IOREG_PLATFORM==="
+  if command -v ioreg >/dev/null 2>&1; then
+    PLAT_OUT="$(ioreg -r -c IOPlatformExpertDevice -d 1 -l -w 0 2>/dev/null || true)"
+    if [ -n "$PLAT_OUT" ]; then
+      printf '%s\\n' "$PLAT_OUT"
+    else
+      ioreg -p IODeviceTree -n / -d 1 -l -w 0 2>/dev/null || true
+    fi
+  fi
+
+  echo "===IOREG_GPU==="
+  if command -v ioreg >/dev/null 2>&1; then
+    ioreg -r -c AGXAccelerator -d 1 -l -w 0 2>/dev/null || true
+    ioreg -r -c IOAccelerator -d 1 -l -w 0 2>/dev/null || true
+  fi
+
+  echo "===IOREG_CPU==="
+  if command -v ioreg >/dev/null 2>&1; then
+    ioreg -r -c ArmCpu -d 1 -l -w 0 2>/dev/null || true
+  fi
+
+  echo "===DT_COMPATIBLE==="
+  if [ -r /proc/device-tree/compatible ]; then
+    tr '\\0' '\\n' < /proc/device-tree/compatible 2>/dev/null || true
+  fi
+
+  echo "===DT_MODEL==="
+  if [ -r /proc/device-tree/model ]; then
+    tr '\\0' '\\n' < /proc/device-tree/model 2>/dev/null || true
+  fi
+
+  echo "===LINUX_CORES==="
+  if command -v nproc >/dev/null 2>&1; then
+    nproc 2>/dev/null || true
+  fi
+
+  echo "===LINUX_MEM_KB==="
+  if [ -r /proc/meminfo ]; then
+    awk '/^MemTotal:/ {{print $2}}' /proc/meminfo 2>/dev/null || true
+  fi
+
+  echo "===UNIXNU_PROBE_JSON==="
+  if command -v unixnu-probe >/dev/null 2>&1; then
+    unixnu-probe 2>/dev/null || true
+  fi
+}}
+
+printf '[UniXNU-Bench] 正在采集真机 IODeviceTree / sysctl / Metal 硬件信息...\\n'
+RESP="$(collect_report | curl -fsS -X POST -H "Content-Type: text/plain; charset=utf-8" --data-binary @- "$REPORT_URL")"
+RC=$?
+if [ "$RC" -ne 0 ]; then
+  echo "[UniXNU-Bench] 上报失败（请检查网络连接或核验 Token 是否已过期）。" >&2
+  exit 1
+fi
+printf '[UniXNU-Bench] 核验成功: %s\\n' "$RESP"
+printf '[UniXNU-Bench] 请切回浏览器，页面已自动亮绿灯解锁「开始跑分」！\\n'
+"""
+    return PlainTextResponse(script, media_type="text/x-shellscript; charset=utf-8")
+
+
+@app.post("/api/v1/probe/session", tags=["probe"])
+async def api_create_probe_session(request: Request) -> dict[str, Any]:
+    user = await auth.require_github_user(db, request)
+    session = db.create_probe_session(github_id=user["github_id"], github_login=user["login"])
+    base_url = _build_public_base_url(request)
+    token = session["token"]
+    return {
+        **session,
+        "command": f"curl -fsSL {base_url}/probe.sh | sh -s -- {token}",
+        "report_url": f"{base_url}/api/v1/probe/session/{token}/report",
+    }
+
+
+@app.get("/api/v1/probe/latest", tags=["probe"])
+async def api_get_latest_probe(request: Request, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    user = await auth.require_github_user(db, request)
+    ps = db.get_latest_verified_probe(user["github_id"])
+    return {"verified": ps is not None, "session": ps}
+
+
+@app.get("/api/v1/probe/session/{token}", tags=["probe"])
+async def api_get_probe_session(token: str, request: Request, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    user = await auth.require_github_user(db, request)
+    ps = db.get_probe_session(token, github_id=user["github_id"])
+    if not ps:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session not found or expired")
+    return ps
+
+
+@app.post("/api/v1/probe/session/{token}/report", tags=["probe"])
+async def api_report_probe_session(token: str, request: Request) -> dict[str, Any]:
+    existing = db.get_probe_session(token)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session not found or expired")
+
+    raw_bytes = await request.body()
+    if not raw_bytes or len(raw_bytes) > 512 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid probe payload size")
+    raw_text = raw_bytes.decode("utf-8", "replace")
+    parsed = parse_terminal_probe(raw_text)
+
+    updated = db.complete_probe_session(
+        token,
+        os_info=parsed["os"],
+        hardware_info=parsed["hardware"],
+        resolution=parsed["resolution"],
+    )
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session expired")
+
+    res = parsed["resolution"]
+    os_i = parsed["os"]
+    hw_i = parsed["hardware"]
+    logger.info(
+        "probe-verified user=%s token=%s soc=%s board=%s os=%s %s metal=%r",
+        existing["github_login"],
+        token,
+        res["soc_id"],
+        res["board_codename"],
+        os_i["family"],
+        os_i["version"],
+        hw_i.get("gpu_name", ""),
+    )
+    return {
+        "ok": True,
+        "soc_id": res["soc_id"],
+        "soc_name": res["soc_name_zh"],
+        "board": res["board_codename"],
+        "device": res["device_name_zh"],
+        "os": f"{os_i['family']} {os_i['version']}".strip(),
+        "page_size": os_i["page_size_bytes"],
+        "gpu": hw_i.get("gpu_name") or hw_i.get("gpu_backend"),
+        "confidence": res["confidence"],
+        "is_unixnu": res["is_unixnu"],
+    }
 
 
 # ---- Benchmark Gating & Submissions (GitHub OAuth Required) ----
@@ -140,7 +349,10 @@ async def api_bench_start(req: BenchStartRequest, request: Request) -> dict[str,
 @app.post("/api/v1/submissions", status_code=status.HTTP_201_CREATED, tags=["submissions"])
 async def api_create_submission(payload: SubmissionCreate, request: Request) -> dict[str, Any]:
     user = await auth.require_github_user(db, request)
-    return db.insert_submission(payload, github_user=user)
+    try:
+        return db.insert_submission(payload, github_user=user)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @app.delete("/api/v1/submissions/{run_id}", tags=["submissions"])
@@ -175,6 +387,7 @@ def api_leaderboard(
     page_size: int | None = Query(default=None),
     gpu_backend: str | None = Query(default=None),
     gpu_only: bool = Query(default=False),
+    verified_only: bool = Query(default=True),
     q: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -186,6 +399,7 @@ def api_leaderboard(
         page_size=page_size,
         gpu_backend=gpu_backend,
         gpu_only=gpu_only,
+        verified_only=verified_only,
         q=q,
         limit=limit,
         offset=offset,
