@@ -216,7 +216,8 @@ def _extract_cpu_from_brand(brand_text: str) -> tuple[str | None, str | None]:
         return f"Threadripper {m_ryzen_tr.group(1).strip()}", "AMD"
     m_ryzen = re.search(r"Ryzen\s+(?:AI\s+)?([3579]\s+(?:HX\s+|MAX\+?\s+|PRO\s+)?\d{3,4}[A-Z0-9]{0,4})", clean, re.I)
     if m_ryzen:
-        return f"Ryzen {re.sub(r'\s+', ' ', m_ryzen.group(1)).strip()}", "AMD"
+        ryzen_num = re.sub(r"\s+", " ", m_ryzen.group(1)).strip()
+        return f"Ryzen {ryzen_num}", "AMD"
     m_epyc = re.search(r"EPYC\s+(\d{4}[A-Z0-9]{0,3})", clean, re.I)
     if m_epyc:
         return f"EPYC {m_epyc.group(1).strip()}", "AMD"
