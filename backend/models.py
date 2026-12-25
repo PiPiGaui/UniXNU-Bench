@@ -43,6 +43,8 @@ class HardwareProbe(BaseModel):
     gpu_renderer: str = Field(default="", max_length=256)
     gpu_backend: GpuBackend = "None"
     user_agent: str = Field(default="", max_length=300)
+    ua_model: str = Field(default="", max_length=128)
+    ioreg_text: str = Field(default="", max_length=4096)
     capabilities: dict[str, object] = Field(default_factory=dict)
     claimed_soc: str = Field(default="", max_length=64)
     claimed_device: str = Field(default="", max_length=128)
@@ -84,6 +86,7 @@ class SubmissionCreate(BaseModel):
 class SocResolveRequest(BaseModel):
     dt_compatible: list[str] = Field(default_factory=list, max_length=32)
     dt_model: str = ""
+    ioreg_text: str = Field(default="", max_length=4096)
     cpu_compatibles: list[str] = Field(default_factory=list)
     arm_io_compatibles: list[str] = Field(default_factory=list)
     midr_el1: list[str] = Field(default_factory=list)
@@ -91,6 +94,10 @@ class SocResolveRequest(BaseModel):
     gpu_renderer: str = ""
     gpu_name: str = ""
     user_agent: str = ""
+    ua_model: str = ""
+    os_family: str = ""
+    board_hint: str = ""
+    soc_hint: str = ""
     kernel_version: str = ""
     page_size_bytes: int = 4096
     claimed_soc: str = ""

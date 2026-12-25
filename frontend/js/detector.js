@@ -10,7 +10,7 @@ function detectOsFromBrowser() {
   const plat = navigator.platform || "";
   const touch = navigator.maxTouchPoints || 0;
 
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1)) {
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1 && !/Chrome\/|Chromium\/|Edg\//i.test(ua))) {
     const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i) || ua.match(/Version\/(\d+\.\d+)/i);
     return { family: "iPadOS", version: m ? m[1].replace(/_/g, ".") : "" };
   }
@@ -325,6 +325,7 @@ export async function detectHardware(overrides = {}) {
   const hardware = {
     dt_compatible: localProbe?.dt_compatible || [],
     dt_model: localProbe?.dt_model || "",
+    ioreg_text: overrides.ioreg_text || "",
     cpu_compatibles: localProbe?.cpu_compatibles || [],
     arm_io_compatibles: localProbe?.arm_io_compatibles || [],
     isa_features: localProbe?.isa_features || [],
@@ -334,6 +335,7 @@ export async function detectHardware(overrides = {}) {
     gpu_renderer: gpuRenderer,
     gpu_backend: webgpu.supported ? "WebGPU" : webgl.supported ? "WebGL2" : "None",
     user_agent: navigator.userAgent || "",
+    ua_model: uaHints?.model || "",
     capabilities,
     claimed_soc: overrides.claimed_soc || "",
     claimed_device: overrides.claimed_device || "",
@@ -344,12 +346,17 @@ export async function detectHardware(overrides = {}) {
     resolution = await api.identifySoc({
       dt_compatible: hardware.dt_compatible,
       dt_model: hardware.dt_model,
+      ioreg_text: hardware.ioreg_text,
       cpu_compatibles: hardware.cpu_compatibles,
       arm_io_compatibles: hardware.arm_io_compatibles,
       isa_features: hardware.isa_features,
       gpu_renderer: hardware.gpu_renderer,
       gpu_name: hardware.gpu_name,
       user_agent: hardware.user_agent,
+      ua_model: hardware.ua_model,
+      os_family: os.family,
+      board_hint: overrides.board_hint || "",
+      soc_hint: overrides.soc_hint || "",
       kernel_version: os.kernel_version,
       page_size_bytes: os.page_size_bytes,
       claimed_soc: hardware.claimed_soc,
@@ -370,8 +377,15 @@ export async function detectHardware(overrides = {}) {
     };
   }
 
+  let source = "browser";
+  if (localProbe || (hardware.ioreg_text && resolution?.confidence === "high")) {
+    source = "iodt_probe";
+  } else if (resolution?.method && resolution.method.includes("GitHub Repo")) {
+    source = "repo_link";
+  }
+
   return {
-    source: localProbe ? "iodt_probe" : "browser",
+    source,
     os,
     hardware,
     capabilities,

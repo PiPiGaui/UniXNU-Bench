@@ -28,29 +28,58 @@ SOC_TOKEN_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 # WebGL / WebGPU renderer string -> real mobile ARM64 SoC inference (zero-install browser detection!)
 GPU_RENDERER_TO_SOC: list[tuple[re.Pattern[str], str, str]] = [
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?840", re.I), "SM8850", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?830", re.I), "SM8750", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?829", re.I), "SM8845", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?825", re.I), "SM8735", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?810", re.I), "SM7635", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?750", re.I), "SM8650", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?740", re.I), "SM8550", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?735", re.I), "SM8635", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?732", re.I), "SM7675", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?730", re.I), "SM8475", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?725", re.I), "SM7475", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?660", re.I), "SM8350", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?650", re.I), "SM8250", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?640", re.I), "SM8150", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?630", re.I), "SDM845", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?540", re.I), "MSM8998", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*)?512", re.I), "SDM660", "Qualcomm"),
+    (re.compile(r"(?:adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?840|baldur\s*native\s*metal|gen80200)", re.I), "SM8850", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?830", re.I), "SM8750", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?829", re.I), "SM8845", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?825", re.I), "SM8735", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?810", re.I), "SM7635", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?750", re.I), "SM8650", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?740", re.I), "SM8550", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?735", re.I), "SM8635", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?732", re.I), "SM7675", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?730", re.I), "SM8475", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?725", re.I), "SM7475", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?660", re.I), "SM8350", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?650", re.I), "SM8250", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?640", re.I), "SM8150", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?630", re.I), "SDM845", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?540", re.I), "MSM8998", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?512", re.I), "SDM660", "Qualcomm"),
     (re.compile(r"immortalis[\s\-]*g925", re.I), "MT6991", "MediaTek"),
+    (re.compile(r"immortalis[\s\-]*g720", re.I), "MT6989", "MediaTek"),
     (re.compile(r"mali[\s\-]*g78", re.I), "GS101", "Google"),
     (re.compile(r"mali[\s\-]*g76", re.I), "exynos9825", "Samsung"),
     (re.compile(r"mali[\s\-]*g57", re.I), "MT6833", "MediaTek"),
     (re.compile(r"mali[\s\-]*g52", re.I), "UMS512", "Unisoc"),
 ]
+
+MODEL_TOKEN_RE = re.compile(r"\b([A-Z]{2,5}\d{3,5}[A-Z0-9]{0,4}|\d{5}[A-Z]{2,4}\d{1,3}[A-Z]?|SM-[A-Z]\d{3}[A-Z0-9]*|CPH\d{4}|PG[A-Z]\d{3}|PK[A-Z]\d{3}|2\d{6}[A-Z0-9]{2,4})\b")
+IOREG_COMPAT_LINE_RE = re.compile(r'"compatible"\s*=\s*<([^>]+)>', re.I)
+IOREG_MODEL_LINE_RE = re.compile(r'"model"\s*=\s*<([^>]+)>', re.I)
+QUOTED_STR_RE = re.compile(r'"([^"]+)"')
+
+
+def parse_ioreg_text(text: str) -> tuple[list[str], str]:
+    """Parse raw macOS `ioreg -rd1 -c IOPlatformExpertDevice` output into (dt_compatible, dt_model)."""
+    if not text or not text.strip():
+        return [], ""
+    compat: list[str] = []
+    model = ""
+    m_compat = IOREG_COMPAT_LINE_RE.search(text)
+    if m_compat:
+        compat = [s.strip() for s in QUOTED_STR_RE.findall(m_compat.group(1)) if s.strip()]
+    else:
+        # Also accept comma/newline separated raw compatible strings like: Mac17,11, lenovo,baldur, qcom,sm8850
+        for tok in re.split(r"[\r\n]+", text.strip()):
+            t = tok.strip().strip('"').strip("'")
+            if "," in t and len(t) <= 64 and not t.startswith('"model"'):
+                compat.append(t)
+    m_model = IOREG_MODEL_LINE_RE.search(text)
+    if m_model:
+        found_models = [s.strip() for s in QUOTED_STR_RE.findall(m_model.group(1)) if s.strip()]
+        if found_models:
+            model = found_models[0]
+    return compat[:32], model
 
 MIDR_PART_MAP: dict[tuple[int, int], str] = {
     (0x41, 0xD05): "Cortex-A55",
@@ -98,11 +127,17 @@ class SocCatalog:
             "unique_socs": devices_raw.get("unique_socs", 0),
         }
         self.devices_by_board: dict[str, dict[str, Any]] = {}
+        self.devices_by_model: dict[str, dict[str, Any]] = {}
         self.devices_list: list[dict[str, Any]] = devices_raw.get("devices", [])
         for dev in self.devices_list:
             board = (dev.get("board") or "").strip().lower()
             if board:
                 self.devices_by_board[board] = dev
+            title_blob = f"{dev.get('title', '')} {dev.get('title_zh', '')}"
+            for tok in MODEL_TOKEN_RE.findall(title_blob):
+                t_up = tok.upper()
+                if t_up not in self.socs and t_up not in self.devices_by_model:
+                    self.devices_by_model[t_up] = dev
 
     def get_soc_info(self, soc_id: str) -> dict[str, Any] | None:
         if not soc_id:
@@ -165,12 +200,39 @@ def _extract_soc_from_gpu(gpu_text: str, catalog: SocCatalog) -> tuple[str | Non
     return None, None, ""
 
 
+def _match_device_from_ua(ua_model: str, user_agent: str, catalog: SocCatalog) -> dict[str, Any] | None:
+    blob = f"{ua_model} {user_agent}".strip()
+    if not blob:
+        return None
+    for tok in MODEL_TOKEN_RE.findall(blob):
+        hit = catalog.devices_by_model.get(tok.upper())
+        if hit:
+            return hit
+    return None
+
+
+def _is_masked_apple_gpu(gpu_text: str) -> bool:
+    low = gpu_text.strip().lower()
+    if not low:
+        return True
+    if low in {"apple gpu", "apple inc.", "apple software renderer", "metal"}:
+        return True
+    return bool(re.search(r"angle\s*\([^)]*apple gpu", low))
+
+
 def resolve_soc(req: SocResolveRequest) -> SocResolution:
-    """Resolve true SoC via IODeviceTree -> devices.toml -> /arm-io -> WebGL/WebGPU GPU renderer -> claimed fallback."""
+    """Resolve true SoC via IODeviceTree/ioreg -> devices.toml -> /arm-io -> WebGL/WebGPU -> UA model -> Repo link."""
     catalog = get_catalog()
     warnings: list[str] = []
 
     compat_list = [c.strip() for c in req.dt_compatible if c and c.strip()]
+    dt_model = req.dt_model.strip()
+    if not compat_list and req.ioreg_text.strip():
+        parsed_compat, parsed_model = parse_ioreg_text(req.ioreg_text)
+        compat_list = parsed_compat
+        if not dt_model and parsed_model:
+            dt_model = parsed_model
+
     spoofed_apple = ""
     non_apple_compat: list[str] = []
 
@@ -212,6 +274,18 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     if not dt_soc_id and not armio_soc_id and gpu_text:
         gpu_soc_id, gpu_vendor, _ = _extract_soc_from_gpu(gpu_text, catalog)
 
+    ua_board_entry = None
+    if not board_entry and (req.ua_model or req.user_agent):
+        ua_board_entry = _match_device_from_ua(req.ua_model, req.user_agent, catalog)
+
+    # Logged-in GitHub UniXNU-<board> repo auto-link when Safari/WebKit on macOS/iPadOS/iOS masks WebGL to "Apple GPU"
+    repo_board_entry = None
+    repo_board_key = req.board_hint.strip().lower()
+    is_apple_os = req.os_family in {"macOS", "iPadOS", "iOS"}
+    safari_masked = is_apple_os and _is_masked_apple_gpu(gpu_text)
+    if is_apple_os and repo_board_key and repo_board_key in catalog.devices_by_board:
+        repo_board_entry = catalog.devices_by_board[repo_board_key]
+
     resolved_soc_id = dt_soc_id or armio_soc_id or ""
     method_parts: list[str] = []
     confidence: str = "low"
@@ -225,9 +299,7 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
         elif board_soc.lower().startswith(resolved_soc_id.lower()) or resolved_soc_id.lower().startswith(board_soc.lower()):
             if len(board_soc) > len(resolved_soc_id):
                 resolved_soc_id = board_soc
-                method_parts.append(f"IODeviceTree({dt_source or armio_source}) + devices.toml({board_codename})")
-            else:
-                method_parts.append(f"IODeviceTree({dt_source or armio_source}) + devices.toml({board_codename})")
+            method_parts.append(f"IODeviceTree({dt_source or armio_source}) + devices.toml({board_codename})")
             confidence = "high"
         else:
             method_parts.append(f"IODeviceTree({dt_source or armio_source})")
@@ -249,13 +321,50 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
         confidence = "medium" if gpu_soc_id else "low"
     elif gpu_soc_id:
         resolved_soc_id = gpu_soc_id
-        method_parts.append("WebGL/GPU Auto-Detect")
+        # Refine base SoC (e.g. SM8850 -> SM8850P) when UA model or UniXNU repo matches the same silicon family
+        ref_entry = ua_board_entry or repo_board_entry
+        if ref_entry and ref_entry.get("soc", "").lower().startswith(gpu_soc_id.lower()):
+            resolved_soc_id = ref_entry["soc"]
+            board_entry = ref_entry
+            board_codename = ref_entry["board"]
+            method_parts.append(f"WebGL/GPU + devices.toml({board_codename})")
+        else:
+            method_parts.append("WebGL/GPU Auto-Detect")
         confidence = "medium"
+    elif ua_board_entry and ua_board_entry.get("soc") and ua_board_entry["soc"] != "UNKNOWN":
+        board_entry = ua_board_entry
+        board_codename = ua_board_entry["board"]
+        resolved_soc_id = ua_board_entry["soc"]
+        method_parts.append(f"Browser Model + devices.toml({board_codename})")
+        confidence = "medium"
+    elif safari_masked and (repo_board_entry or req.soc_hint.strip()):
+        if repo_board_entry and repo_board_entry.get("soc") and repo_board_entry["soc"] != "UNKNOWN":
+            board_entry = repo_board_entry
+            board_codename = repo_board_entry["board"]
+            resolved_soc_id = repo_board_entry["soc"]
+        else:
+            info = catalog.get_soc_info(req.soc_hint.strip())
+            resolved_soc_id = info["id"] if info else req.soc_hint.strip().upper()
+            board_codename = repo_board_key or board_codename
+        method_parts.append(f"GitHub Repo (UniXNU-{board_codename or 'port'}) · Safari Masked GPU")
+        confidence = "medium"
+        warnings.append(
+            "Safari/WebKit privacy-masks WebGL renderer to 'Apple GPU'; resolved via your linked UniXNU repo. "
+            "Paste macOS ioreg output or run the native client for IODeviceTree-verified High confidence."
+        )
     else:
         resolved_soc_id = "UNKNOWN"
-        method_parts.append("Browser Generic")
+        method_parts.append("Safari Masked GPU" if safari_masked else "Browser Generic")
         confidence = "low"
-        warnings.append("Could not detect SoC automatically from browser GPU renderer; run local UniXNU probe for exact IODeviceTree ID.")
+        if safari_masked:
+            warnings.append(
+                "Safari/WebKit masks WebGL renderer to 'Apple GPU' and blocks direct IOKit access. "
+                "Sign in with GitHub (auto-links UniXNU-xxxx repo) or paste `ioreg -rd1 -c IOPlatformExpertDevice` output for exact IODeviceTree SoC ID."
+            )
+        else:
+            warnings.append(
+                "Could not detect SoC automatically from browser GPU renderer; paste `ioreg` output or run local UniXNU probe for exact IODeviceTree ID."
+            )
 
     decoded_midrs = [m for m in (decode_midr(x) for x in req.midr_el1) if m]
     if decoded_midrs:
@@ -275,8 +384,8 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     elif req.claimed_device.strip():
         device_name = req.claimed_device.strip()
         device_name_zh = device_name
-    elif req.dt_model and not APPLE_COMPAT_RE.match(req.dt_model.strip()):
-        device_name = req.dt_model.strip()
+    elif dt_model and not APPLE_COMPAT_RE.match(dt_model):
+        device_name = dt_model
         device_name_zh = device_name
     elif board_codename:
         device_name = f"{board_codename} ({resolved_soc_id})"
@@ -300,6 +409,7 @@ def resolve_soc(req: SocResolveRequest) -> SocResolution:
     is_unixnu = bool(
         non_apple_compat
         or is_mobile_non_apple_gpu
+        or bool(repo_board_entry and safari_masked)
         or "BCM2837" in req.kernel_version.upper()
         or "UNIXNU" in req.kernel_version.upper()
         or (req.page_size_bytes == 4096 and bool(compat_list))

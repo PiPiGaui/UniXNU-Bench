@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from .database import Database
 from .models import RunMode, SocResolution, SocResolveRequest, SubmissionCreate
 from .soc_resolver import get_catalog, resolve_soc
 
+logger = logging.getLogger("uvicorn.error")
 db = Database()
 
 
@@ -200,7 +202,17 @@ def api_get_submission(run_id: str) -> dict[str, Any]:
 
 @app.post("/api/v1/identify-soc", response_model=SocResolution, tags=["soc"])
 def api_identify_soc(req: SocResolveRequest) -> SocResolution:
-    return resolve_soc(req)
+    res = resolve_soc(req)
+    logger.info(
+        "identify-soc os=%s gpu=%r ua_model=%r board_hint=%r -> soc=%s (%s)",
+        req.os_family or "?",
+        (req.gpu_renderer or req.gpu_name)[:120],
+        req.ua_model[:64],
+        req.board_hint[:48],
+        res.soc_id,
+        res.method,
+    )
+    return res
 
 
 @app.get("/api/v1/catalog/socs", tags=["catalog"])

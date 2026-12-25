@@ -167,6 +167,52 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     res = resolve_soc(SocResolveRequest(gpu_renderer="ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)"))
     assert res.soc_id == "SM8850"
 
+    res_tm = resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840"))
+    assert res_tm.soc_id == "SM8850"
+
+    # Safari on UniXNU macOS masks WebGL renderer to "Apple GPU" -> links logged-in UniXNU-baldur repo
+    res_safari = resolve_soc(
+        SocResolveRequest(
+            gpu_renderer="Apple GPU",
+            os_family="macOS",
+            board_hint="baldur",
+            soc_hint="SM8850P",
+        )
+    )
+    assert res_safari.soc_id == "SM8850P"
+    assert res_safari.board_codename == "baldur"
+    assert res_safari.is_unixnu is True
+    assert "UniXNU-baldur" in res_safari.method
+
+    # Windows/Other PC must NOT be misidentified as baldur even if user owns UniXNU-baldur
+    res_win = resolve_soc(
+        SocResolveRequest(
+            gpu_renderer="ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11)",
+            os_family="Other",
+            board_hint="baldur",
+            soc_hint="SM8850P",
+        )
+    )
+    assert res_win.soc_id == "UNKNOWN"
+
+    # Raw macOS `ioreg -rd1 -c IOPlatformExpertDevice` paste -> exact High-confidence IODeviceTree detection
+    res_ioreg = resolve_soc(
+        SocResolveRequest(
+            ioreg_text='"model" = <"Mac17,11">\n"compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">',
+            gpu_renderer="Apple GPU",
+            os_family="macOS",
+        )
+    )
+    assert res_ioreg.soc_id == "SM8850P"
+    assert res_ioreg.confidence == "high"
+    assert res_ioreg.spoofed_apple_board == "Mac17,11"
+    assert res_ioreg.board_codename == "baldur"
+
+    # Android/Chrome model token fallback (TB323FU -> baldur -> SM8850P)
+    res_model = resolve_soc(SocResolveRequest(ua_model="TB323FU", os_family="Other"))
+    assert res_model.soc_id == "SM8850P"
+    assert res_model.board_codename == "baldur"
+
     full = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=8000, cpu_cores=8, gpu_backend="NativeMetal")
     no_metal = compute_scores(cpu_single=2000, cpu_multi=6000, memory=5000, gpu=None, cpu_cores=8, gpu_backend="None")
     assert full.overall and no_metal.overall

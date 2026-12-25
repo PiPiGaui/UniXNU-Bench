@@ -51,6 +51,7 @@ const TEXT = {
     empty: "已清空全部示例数据 · 登录 GitHub 跑完第一轮实测即可成为首位上榜者",
     footer: "开源 ARM64 硬件跑分榜 · 仅收录 GitHub 实名验证的真实跑分",
     iodtBadge: "IODeviceTree 精确识别",
+    repoBadge: "UniXNU 仓库关联",
     gpuBadge: "GPU 自动识别",
     browserBadge: "浏览器识别",
     modalHardware: "硬件与 SoC 识别详情",
@@ -105,6 +106,7 @@ const TEXT = {
     empty: "Zero fake data · Sign in with GitHub and run the first real benchmark to claim #1",
     footer: "Open-source ARM64 benchmark · Real GitHub-authenticated runs only",
     iodtBadge: "IODeviceTree Exact",
+    repoBadge: "UniXNU Repo Linked",
     gpuBadge: "GPU Auto-Detected",
     browserBadge: "Browser Detected",
     modalHardware: "Hardware & SoC Identification",
@@ -178,7 +180,7 @@ const state = {
   detected: null,
   showOverride: false,
   showHwDrawer: false,
-  overrides: { claimed_soc: "", claimed_device: "", os_family: "" },
+  overrides: { claimed_soc: "", claimed_device: "", os_family: "", ioreg_text: "" },
   abortCtrl: null,
 
   boardCategory: "overall",
@@ -283,6 +285,7 @@ function renderHwDrawer(det) {
       <div class="hw-group">
         <div class="hw-group-title">CPU / WASM / Crypto</div>
         <div class="hw-kv"><span>Real SoC</span><span class="mono">${escapeHtml(det.resolution.soc_id)}</span></div>
+        <div class="hw-kv"><span>Detect Method</span><span class="mono" style="font-size:11px;text-align:right">${escapeHtml(det.resolution.method || "—")}</span></div>
         <div class="hw-kv"><span>Logical Threads</span><span class="num">${det.hardware.cpu_cores}</span></div>
         <div class="hw-kv"><span>RAM / Page Size</span><span class="num">${(det.hardware.ram_mb / 1024).toFixed(0)} GiB · ${det.os.page_size_bytes === 16384 ? "16K" : "4K"}</span></div>
         <div class="hw-kv"><span>WASM SIMD / Threads</span><span>${wasm.simd ? "SIMD ✓" : "No SIMD"} · ${wasm.threads ? "SAB ✓" : "No SAB"}</span></div>
@@ -292,6 +295,7 @@ function renderHwDrawer(det) {
 
       <div class="hw-group">
         <div class="hw-group-title">GPU (WebGL2 &amp; WebGPU)</div>
+        <div class="hw-kv"><span>Raw Renderer</span><span class="mono" style="font-size:11px;text-align:right;word-break:break-word">${escapeHtml(det.hardware.gpu_name || "None")}</span></div>
         <div class="hw-kv"><span>Backend</span><span>${escapeHtml(gl.version || "None")}${wgpu.supported ? " + WebGPU" : ""}</span></div>
         <div class="hw-kv"><span>Max Texture / MSAA</span><span class="num">${gl.maxTextureSize || "—"}px · ${gl.maxSamples || 0}×</span></div>
         <div class="hw-kv"><span>Float / HalfFloat RT</span><span>${gl.floatRT ? "FP32 ✓" : "—"} · ${gl.halfFloatRT ? "FP16 ✓" : "—"}</span></div>
@@ -333,9 +337,23 @@ function renderDetectBar() {
 
   const srcBadge = source === "iodt_probe"
     ? `<span class="badge badge-verified">${L("iodtBadge")}</span>`
-    : resolution.soc_id !== "UNKNOWN"
-      ? `<span class="badge badge-verified">${L("gpuBadge")}</span>`
-      : `<span class="badge badge-warn">${L("browserBadge")}</span>`;
+    : source === "repo_link"
+      ? `<span class="badge badge-verified">${L("repoBadge")}</span>`
+      : resolution.soc_id !== "UNKNOWN"
+        ? `<span class="badge badge-verified">${L("gpuBadge")}</span>`
+        : `<span class="badge badge-warn">${L("browserBadge")}</span>`;
+
+  const safariMaskTip = resolution.soc_id === "UNKNOWN" && resolution.method === "Safari Masked GPU"
+    ? `<div class="detect-tip">
+         ${
+           state.lang === "zh"
+             ? `Safari/WebKit 隐私屏蔽了真实 GPU 型号（仅返回 <code>Apple GPU</code>），网页无法直读 IOKit：<strong>登录 GitHub 可自动关联你的 UniXNU-xxxx 仓库识别芯片</strong>，或点右上角「修正机型」粘贴 <code>ioreg</code> 真机设备树。`
+             : `Safari/WebKit masks WebGL renderer to <code>Apple GPU</code> and blocks IOKit: <strong>Sign in with GitHub to auto-link your UniXNU-xxxx repo</strong>, or click "Edit Device" to paste macOS <code>ioreg</code> output.`
+         }
+       </div>`
+    : "";
+
+  const ioregCmd = `ioreg -rd1 -c IOPlatformExpertDevice | grep -E '"(compatible|model)"'`;
 
   return `
     <div class="detect-bar">
@@ -354,6 +372,7 @@ function renderDetectBar() {
         <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>
       </div>
     </div>
+    ${safariMaskTip}
     ${state.showHwDrawer ? renderHwDrawer(state.detected) : ""}
     ${
       state.showOverride
@@ -380,6 +399,14 @@ function renderDetectBar() {
               </select>
             </div>
             <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
+            <div class="override-ioreg">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                <label class="field-label" style="margin:0">${state.lang === "zh" ? "UniXNU 真机 IODeviceTree 精确识别（macOS 终端复制执行并粘贴输出）" : "Exact UniXNU IODeviceTree Probe (run in macOS Terminal & paste output)"}</label>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-ioreg">${state.lang === "zh" ? "复制命令" : "Copy cmd"}</button>
+              </div>
+              <code class="ioreg-cmd">${escapeHtml(ioregCmd)}</code>
+              <textarea id="ov-ioreg" class="input mono" rows="2" style="width:100%;height:auto;padding:8px 10px;margin-top:6px;font-size:11.5px;resize:vertical" placeholder='e.g. "compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">'>${escapeHtml(state.overrides.ioreg_text || "")}</textarea>
+            </div>
           </div>
         `
         : ""
@@ -863,19 +890,33 @@ function bindEvents() {
     render();
   });
 
+  appEl.querySelector("#btn-copy-ioreg")?.addEventListener("click", async () => {
+    const cmd = `ioreg -rd1 -c IOPlatformExpertDevice | grep -E '"(compatible|model)"'`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      showToast(state.lang === "zh" ? "已复制终端命令" : "Copied terminal command");
+    } catch {
+      showToast(cmd);
+    }
+  });
+
   appEl.querySelector("#btn-apply-override")?.addEventListener("click", async () => {
+    const ioregText = appEl.querySelector("#ov-ioreg")?.value.trim() || "";
+    const socInput = appEl.querySelector("#ov-soc")?.value.trim() || "";
     state.overrides = {
-      claimed_soc: appEl.querySelector("#ov-soc")?.value.trim() || "",
+      claimed_soc: ioregText ? "" : socInput,
       claimed_device: appEl.querySelector("#ov-device")?.value.trim() || "",
       os_family: appEl.querySelector("#ov-os")?.value || "",
+      ioreg_text: ioregText,
     };
     state.showOverride = false;
-    state.detected = await detectHardware(state.overrides);
+    state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
     render();
   });
 
-  appEl.querySelector("#select-board-repo")?.addEventListener("change", (e) => {
+  appEl.querySelector("#select-board-repo")?.addEventListener("change", async (e) => {
     state.selectedBoardRepo = e.target.value;
+    state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
     render();
   });
 
@@ -949,7 +990,7 @@ async function startBenchmark() {
   }
 
   if (!state.detected) {
-    state.detected = await detectHardware(state.overrides);
+    state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
   }
   state.abortCtrl = new AbortController();
   state.showHwDrawer = false;
@@ -1237,6 +1278,15 @@ function initChrome() {
   });
 }
 
+function activeRepoHints() {
+  const repos = state.auth.user?.unixnu_repos || [];
+  const active = repos.find((r) => r.repo === state.selectedBoardRepo) || repos[0] || null;
+  return {
+    board_hint: active?.board || "",
+    soc_hint: active?.soc_hint || "",
+  };
+}
+
 async function boot() {
   initChrome();
   const qs = new URLSearchParams(window.location.search);
@@ -1245,9 +1295,8 @@ async function boot() {
     window.history.replaceState({}, "", window.location.pathname);
   }
   render();
-  const [me, detected, boardData, catalog] = await Promise.all([
+  const [me, boardData, catalog] = await Promise.all([
     api.getMe().catch(() => ({ authenticated: false, oauth_configured: false, callback_url: "", user: null })),
-    detectHardware(),
     api.getLeaderboard({ category: state.boardCategory, os_family: state.boardOs, limit: 60 }),
     api.getCatalogSocs().catch(() => ({ items: [] })),
   ]);
@@ -1255,9 +1304,9 @@ async function boot() {
   if (me?.user?.unixnu_repos?.length && !state.selectedBoardRepo) {
     state.selectedBoardRepo = me.user.unixnu_repos[0].repo;
   }
-  state.detected = detected;
   state.boardData = boardData;
   state.knownSocs = catalog.items || [];
+  state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
   render();
 }
 

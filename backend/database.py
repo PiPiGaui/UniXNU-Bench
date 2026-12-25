@@ -240,10 +240,31 @@ class Database:
         custom_id: str | None = None,
         created_at: str | None = None,
     ) -> dict[str, Any]:
+        gh_login = str(github_user["login"])
+        gh_id = int(github_user["github_id"])
+        gh_avatar = str(github_user.get("avatar_url") or "")
+        gh_url = str(github_user.get("profile_url") or f"https://github.com/{gh_login}")
+
+        # Pre-match user's adapted UniXNU-xxxx repository so Safari-masked Apple OS runs can resolve cleanly
+        user_repos: list[dict[str, Any]] = list(github_user.get("unixnu_repos") or [])
+        chosen_repo_obj: dict[str, Any] | None = None
+        req_repo = payload.board_repo.strip().lower()
+        if req_repo:
+            chosen_repo_obj = next(
+                (r for r in user_repos if r.get("repo", "").lower() == req_repo or r.get("repo_name", "").lower() == req_repo),
+                None,
+            )
+        if not chosen_repo_obj and payload.board_name.strip():
+            req_board = payload.board_name.strip().lower()
+            chosen_repo_obj = next((r for r in user_repos if r.get("board", "").lower() == req_board), None)
+        if not chosen_repo_obj and user_repos:
+            chosen_repo_obj = user_repos[0]
+
         resolution = resolve_soc(
             SocResolveRequest(
                 dt_compatible=payload.hardware.dt_compatible,
                 dt_model=payload.hardware.dt_model,
+                ioreg_text=payload.hardware.ioreg_text,
                 cpu_compatibles=payload.hardware.cpu_compatibles,
                 arm_io_compatibles=payload.hardware.arm_io_compatibles,
                 midr_el1=payload.hardware.midr_el1,
@@ -251,6 +272,10 @@ class Database:
                 gpu_renderer=payload.hardware.gpu_renderer,
                 gpu_name=payload.hardware.gpu_name,
                 user_agent=payload.hardware.user_agent,
+                ua_model=payload.hardware.ua_model,
+                os_family=payload.os.family,
+                board_hint=str(chosen_repo_obj.get("board") or "") if chosen_repo_obj else payload.board_name.strip(),
+                soc_hint=str(chosen_repo_obj.get("soc_hint") or "") if chosen_repo_obj else "",
                 kernel_version=payload.os.kernel_version,
                 page_size_bytes=payload.os.page_size_bytes,
                 claimed_soc=payload.hardware.claimed_soc,
@@ -279,27 +304,14 @@ class Database:
             or (resolution.gpu_hint if computed.has_gpu else "")
         )
 
-        gh_login = str(github_user["login"])
-        gh_id = int(github_user["github_id"])
-        gh_avatar = str(github_user.get("avatar_url") or "")
-        gh_url = str(github_user.get("profile_url") or f"https://github.com/{gh_login}")
-
-        # Match adapted UniXNU-xxxx repository from the user's verified GitHub account
-        user_repos: list[dict[str, Any]] = list(github_user.get("unixnu_repos") or [])
-        chosen_repo_obj: dict[str, Any] | None = None
-        req_repo = payload.board_repo.strip().lower()
-        if req_repo:
-            chosen_repo_obj = next(
-                (r for r in user_repos if r.get("repo", "").lower() == req_repo or r.get("repo_name", "").lower() == req_repo),
-                None,
-            )
-        if not chosen_repo_obj and resolution.board_codename not in ("", "unknown"):
-            chosen_repo_obj = next(
+        # If IODeviceTree resolved a specific board, prefer the matching user repo
+        if resolution.board_codename not in ("", "unknown"):
+            exact_repo = next(
                 (r for r in user_repos if r.get("board", "").lower() == resolution.board_codename.lower()),
                 None,
             )
-        if not chosen_repo_obj and user_repos:
-            chosen_repo_obj = user_repos[0]
+            if exact_repo:
+                chosen_repo_obj = exact_repo
 
         board_repo = str(chosen_repo_obj["repo"]) if chosen_repo_obj else payload.board_repo.strip()
         board_repo_url = (
