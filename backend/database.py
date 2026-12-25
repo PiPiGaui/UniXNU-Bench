@@ -112,8 +112,6 @@ CREATE TABLE IF NOT EXISTS probe_sessions (
     resolution_json TEXT NOT NULL DEFAULT '{}'
 );
 
-CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw);
-
 CREATE INDEX IF NOT EXISTS idx_sub_overall ON submissions(overall_score DESC);
 CREATE INDEX IF NOT EXISTS idx_sub_single ON submissions(cpu_single DESC);
 CREATE INDEX IF NOT EXISTS idx_sub_multi ON submissions(cpu_multi DESC);
@@ -153,6 +151,7 @@ class Database:
                 conn.execute("ALTER TABLE submissions ADD COLUMN verified_hw INTEGER NOT NULL DEFAULT 0")
             if "probe_source" not in sub_cols:
                 conn.execute("ALTER TABLE submissions ADD COLUMN probe_source TEXT NOT NULL DEFAULT 'browser_unverified'")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sub_verified ON submissions(verified_hw)")
             ses_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
             if "unixnu_repos_json" not in ses_cols:
                 conn.execute("ALTER TABLE sessions ADD COLUMN unixnu_repos_json TEXT NOT NULL DEFAULT '[]'")
