@@ -357,7 +357,13 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     elif win_info.get("gpu_name"):
         gpu_name = win_info["gpu_name"][:180]
     elif linux_gpu:
-        gpu_name = linux_gpu.splitlines()[0][:180]
+        gpu_lines = [ln.strip() for ln in linux_gpu.splitlines() if ln.strip()]
+        nv_lines = [ln for ln in gpu_lines if "nvidia" in ln.lower() and ":" not in ln[:10]]
+        if nv_lines:
+            primary = nv_lines[0]
+            gpu_name = (f"{len(nv_lines)}× {primary}" if len(nv_lines) > 1 else primary)[:180]
+        else:
+            gpu_name = gpu_lines[0][:180]
 
     cpu_compatibles: list[str] = list(probe_json.get("cpu_compatibles") or [])
     arm_io_compatibles: list[str] = list(probe_json.get("arm_io_compatibles") or [])

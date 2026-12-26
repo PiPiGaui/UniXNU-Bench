@@ -219,6 +219,8 @@ const state = {
     session: null,
   },
   probePollTimer: null,
+  pendingDeviceCode: "",
+  deviceAuthDone: false,
 };
 
 const appEl = document.getElementById("app");
@@ -700,6 +702,37 @@ function renderStudioBody() {
   const activeRepo = userRepos.find((r) => r.repo === state.selectedBoardRepo) || userRepos[0] || null;
 
   return `
+    ${
+      state.pendingDeviceCode
+        ? `
+          <div class="probe-card probe-listening" style="margin-bottom:18px">
+            <div class="probe-head">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="pulse-dot listening"></span>
+                <strong style="font-size:13.5px">${state.lang === "zh" ? "无头服务器 / CLI 设备登录授权" : "Headless Server / CLI Device Authorization"}</strong>
+                <span class="badge badge-soc mono">${escapeHtml(state.pendingDeviceCode)}</span>
+              </div>
+              <div style="display:flex;gap:6px">
+                ${
+                  state.deviceAuthDone
+                    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 已授权，服务器正在自动开跑" : "✓ Authorized"}</span>`
+                    : state.auth.authenticated
+                      ? `<button type="button" class="btn btn-primary btn-sm" id="btn-approve-device">${state.lang === "zh" ? `以 @${state.auth.user?.login} 身份授权登录` : `Authorize as @${state.auth.user?.login}`}</button>`
+                      : `<button type="button" class="btn btn-primary btn-sm" id="btn-gh-login-device">${L("ghLoginBtn")}</button>`
+                }
+              </div>
+            </div>
+            <div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">
+              ${
+                state.lang === "zh"
+                  ? "确认授权后，远端服务器将使用你的 GitHub 身份执行真实跑分并提交已核验真机成绩。"
+                  : "Approving grants your remote headless server a session to run & submit verified hardware benchmarks under your GitHub account."
+              }
+            </div>
+          </div>
+        `
+        : ""
+    }
     <h1 class="studio-title">${L("title")}</h1>
     <p class="studio-sub">${L("sub")}</p>
 
@@ -1288,6 +1321,25 @@ function bindEvents() {
     refreshLeaderboard();
   });
   appEl.querySelector("#btn-gh-login-start")?.addEventListener("click", triggerGithubLogin);
+  appEl.querySelector("#btn-gh-login-device")?.addEventListener("click", () => {
+    if (state.pendingDeviceCode) sessionStorage.setItem("uxb_pending_device_code", state.pendingDeviceCode);
+    triggerGithubLogin();
+  });
+  appEl.querySelector("#btn-approve-device")?.addEventListener("click", async () => {
+    if (!state.pendingDeviceCode) return;
+    const btn = appEl.querySelector("#btn-approve-device");
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api.approveDeviceAuth(state.pendingDeviceCode);
+      state.deviceAuthDone = true;
+      sessionStorage.removeItem("uxb_pending_device_code");
+      showToast(state.lang === "zh" ? `✓ 已授权服务器以 @${r.approved_as} 身份登录！` : `✓ Authorized server as @${r.approved_as}`);
+      render();
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      showToast(err.message);
+    }
+  });
   appEl.querySelector("#btn-rerun-bench")?.addEventListener("click", () => {
     state.phase = "idle";
     state.lastResult = null;
@@ -1814,6 +1866,11 @@ async function startProbeSession() {
 async function boot() {
   initChrome();
   const qs = new URLSearchParams(window.location.search);
+  const devCode = (qs.get("device_code") || sessionStorage.getItem("uxb_pending_device_code") || "").trim().toUpperCase();
+  if (devCode) {
+    state.pendingDeviceCode = devCode;
+    sessionStorage.setItem("uxb_pending_device_code", devCode);
+  }
   if (qs.get("auth_error")) {
     showToast(`GitHub OAuth: ${qs.get("auth_error")}`);
     window.history.replaceState({}, "", window.location.pathname);

@@ -1844,7 +1844,7 @@ async function computeSequentialProof(nonce, iters = 3000, signal) {
  */
 export async function executeBenchmark(mode, opts) {
   const { cores, getGpuCanvas, onProgress, onStepDone, challenge, signal, capabilities, gpuName, gpuBackend } = opts;
-  const workers = Math.min(64, Math.max(1, cores || navigator.hardwareConcurrency || 4));
+  const workers = Math.min(96, Math.max(1, cores || navigator.hardwareConcurrency || 4));
   const hasWebGPU = Boolean(navigator.gpu?.requestAdapter);
 
   const plan = [];

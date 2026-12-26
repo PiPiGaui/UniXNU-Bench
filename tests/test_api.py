@@ -571,6 +571,46 @@ hw.model: Mac16,5
     assert rep_mac_host.json()["soc_id"] == "Apple M4 Max"
 
 
+    # 6c. Linux GPU server with nvidia-smi multi-GPU & Xeon Platinum 8470Q + RFC-8628 device auth flow
+    dev_init = client.post("/api/v1/auth/device").json()
+    assert dev_init["status"] == "pending"
+    assert "device_code=" in dev_init["verification_url"]
+    app_res = client.post("/api/v1/auth/device/approve", json={"user_code": dev_init["user_code"]})
+    assert app_res.status_code == 200
+    claimed = client.get(f"/api/v1/auth/device/{dev_init['device_code']}").json()
+    assert claimed["status"] == "approved"
+    assert claimed["session_cookie"]
+
+    ps_gpu_srv = client.post("/api/v1/probe/session").json()
+    srv_probe = """===ARCH===
+x86_64
+===UNAME===
+Linux autodl 5.15.0 x86_64 GNU/Linux
+===LINUX_OS===
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+VERSION_ID="22.04"
+===LINUX_CPUINFO===
+model name\t: Intel(R) Xeon(R) Platinum 8470Q
+===LINUX_GPU===
+NVIDIA RTX PRO 6000 Blackwell Server Edition
+NVIDIA RTX PRO 6000 Blackwell Server Edition
+NVIDIA RTX PRO 6000 Blackwell Server Edition
+NVIDIA RTX PRO 6000 Blackwell Server Edition
+===LINUX_CORES===
+208
+===LINUX_MEM_KB===
+1073741824
+"""
+    rep_srv = client.post(
+        f"/api/v1/probe/session/{ps_gpu_srv['token']}/report",
+        content=srv_probe.encode("utf-8"),
+        headers={"Content-Type": "text/plain"},
+    )
+    assert rep_srv.status_code == 200
+    assert rep_srv.json()["soc_id"] == "Xeon Platinum 8470Q"
+    assert "4× NVIDIA RTX PRO 6000 Blackwell" in rep_srv.json()["gpu"]
+
+
 def test_soc_resolver_and_missing_metal_penalty() -> None:
     assert resolve_soc(SocResolveRequest(gpu_renderer="ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)")).soc_id == "SM8850"
     assert resolve_soc(SocResolveRequest(gpu_renderer="Adreno™ 840")).soc_id == "SM8850"

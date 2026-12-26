@@ -186,6 +186,47 @@ def auth_logout(request: Request, response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
+class DeviceApproveRequest(BaseModel):
+    user_code: str
+
+
+@app.post("/api/v1/auth/device", tags=["auth"])
+def api_create_device_auth(request: Request) -> dict[str, Any]:
+    """RFC-8628 style device login for headless Linux / GPU compute servers & CLI clients."""
+    client_ip = auth.get_client_ip(request)
+    _enforce_rate_limit("probe_create_user", f"dev:{client_ip}")
+    info = db.create_device_auth()
+    base_url = _build_public_base_url(request)
+    return {
+        **info,
+        "verification_url": f"{base_url}/?device_code={info['user_code']}",
+    }
+
+
+@app.post("/api/v1/auth/device/approve", tags=["auth"])
+async def api_approve_device_auth(req: DeviceApproveRequest, request: Request) -> dict[str, Any]:
+    user = await auth.require_github_user(db, request)
+    raw_session = auth.create_user_session(db, user)
+    ok = db.approve_device_auth(
+        user_code=req.user_code.strip().upper(),
+        github_id=user["github_id"],
+        github_login=user["login"],
+        session_cookie_value=raw_session,
+    )
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="授权码无效或已过期，请在服务器重新获取。")
+    return {"ok": True, "approved_as": user["login"], "user_code": req.user_code.strip().upper()}
+
+
+@app.get("/api/v1/auth/device/{device_code}", tags=["auth"])
+def api_poll_device_auth(device_code: str, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    res = db.poll_device_auth(device_code.strip())
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device authorization expired or not found")
+    return res
+
+
 def _build_public_base_url(request: Request) -> str:
     scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
@@ -307,8 +348,11 @@ collect_report() {{
   fi
 
   echo "===LINUX_GPU==="
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || true
+  fi
   if command -v lspci >/dev/null 2>&1; then
-    lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 3 || true
+    lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 4 || true
   fi
 
   echo "===LINUX_CORES==="

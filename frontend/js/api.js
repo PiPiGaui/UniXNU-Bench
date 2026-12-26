@@ -35,6 +35,13 @@ export const api = {
     return request("auth/logout", { method: "POST" });
   },
 
+  approveDeviceAuth(user_code) {
+    return request("api/v1/auth/device/approve", {
+      method: "POST",
+      body: JSON.stringify({ user_code }),
+    });
+  },
+
   createProbeSession() {
     return request("api/v1/probe/session", { method: "POST" });
   },

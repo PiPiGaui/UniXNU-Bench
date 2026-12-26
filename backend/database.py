@@ -156,6 +156,17 @@ CREATE TABLE IF NOT EXISTS probe_sessions (
     resolution_json TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS device_auth_codes (
+    device_code TEXT PRIMARY KEY,
+    user_code TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    github_id INTEGER NOT NULL DEFAULT 0,
+    github_login TEXT NOT NULL DEFAULT '',
+    session_cookie TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_sub_overall ON submissions(overall_score DESC);
 CREATE INDEX IF NOT EXISTS idx_sub_single ON submissions(cpu_single DESC);
 CREATE INDEX IF NOT EXISTS idx_sub_multi ON submissions(cpu_multi DESC);
@@ -321,6 +332,76 @@ class Database:
     def delete_session(self, token_hash: str) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    # ---- Device Authorization Flow (Headless Linux / GPU Servers / CLI) ----
+    def create_device_auth(self) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        device_code = f"dev_{secrets.token_urlsafe(20)}"
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        raw_u = "".join(secrets.choice(alphabet) for _ in range(8))
+        user_code = f"{raw_u[:4]}-{raw_u[4:]}"
+        expires_at = (now + timedelta(minutes=10)).isoformat()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM device_auth_codes WHERE expires_at < ?", (now.isoformat(),))
+            conn.execute(
+                """
+                INSERT INTO device_auth_codes (device_code, user_code, status, created_at, expires_at)
+                VALUES (?, ?, 'pending', ?, ?)
+                """,
+                (device_code, user_code, now.isoformat(), expires_at),
+            )
+        return {
+            "device_code": device_code,
+            "user_code": user_code,
+            "status": "pending",
+            "expires_at": expires_at,
+        }
+
+    def approve_device_auth(
+        self,
+        *,
+        user_code: str,
+        github_id: int,
+        github_login: str,
+        session_cookie_value: str,
+    ) -> bool:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT device_code FROM device_auth_codes WHERE user_code = ? AND status = 'pending' AND expires_at >= ?",
+                (user_code, now_iso),
+            ).fetchone()
+            if not row:
+                return False
+            conn.execute(
+                """
+                UPDATE device_auth_codes
+                SET status = 'approved', github_id = ?, github_login = ?, session_cookie = ?
+                WHERE device_code = ?
+                """,
+                (int(github_id), github_login, session_cookie_value, row["device_code"]),
+            )
+            return True
+
+    def poll_device_auth(self, device_code: str) -> dict[str, Any] | None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM device_auth_codes WHERE device_code = ? AND expires_at >= ?",
+                (device_code, now_iso),
+            ).fetchone()
+            if not row:
+                return None
+            if row["status"] == "approved" and row["session_cookie"]:
+                out = {
+                    "status": "approved",
+                    "github_login": row["github_login"],
+                    "session_cookie": row["session_cookie"],
+                }
+                # Single-claim: clear stored raw cookie after server claims it
+                conn.execute("DELETE FROM device_auth_codes WHERE device_code = ?", (device_code,))
+                return out
+            return {"status": row["status"], "user_code": row["user_code"], "expires_at": row["expires_at"]}
 
     # ---- SQLite Sliding-Window Rate Limiter & Banlist ----
     def check_rate_limit(self, bucket: str, actor_key: str, *, max_hits: int, window_sec: int, record: bool = True) -> tuple[bool, int]:
