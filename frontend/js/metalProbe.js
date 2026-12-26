@@ -684,15 +684,19 @@ function probeWebGLChecks() {
         gl.stencilOp(gl.REPLACE, gl.REPLACE, gl.REPLACE);
         const { program } = compileProgram(gl, basicVS, `#version 300 es
           precision highp float;
+          uniform vec4 uColor;
           out vec4 fragColor;
-          void main() { fragColor = vec4(0.0, 1.0, 0.0, 1.0); }`);
+          void main() { fragColor = uColor; }`);
         if (program) {
+          const uColor = gl.getUniformLocation(program, "uColor");
           gl.useProgram(program);
+          gl.uniform4f(uColor, 0.0, 1.0, 0.0, 1.0);
           gl.bindVertexArray(quad.vao);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           gl.scissor(0, 0, 16, 16);
           gl.stencilFunc(gl.EQUAL, 1, 0xff);
           gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+          gl.uniform4f(uColor, 0.0, 0.0, 1.0, 1.0);
           gl.colorMask(true, false, true, true);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           gl.colorMask(true, true, true, true);
@@ -704,7 +708,7 @@ function probeWebGLChecks() {
           gl.readPixels(12, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pOut);
           gl.deleteProgram(program);
           const ok = pIn[1] > 240 && pIn[2] > 240 && pOut[1] < 10 && pOut[2] < 10;
-          checks.push(makeCheck("depth24_stencil8", "color", "Depth24/Stencil8 深度模板", "Depth24/Stencil8", ok ? "pass" : "fail", ok ? "Mask pass" : `in=${pIn[2]} out=${pOut[2]}`));
+          checks.push(makeCheck("depth24_stencil8", "color", "Depth24/Stencil8 深度模板", "Depth24/Stencil8", ok ? "pass" : "fail", ok ? "Stencil mask OK" : `in=${pIn[1]}/${pIn[2]} out=${pOut[1]}/${pOut[2]}`));
         } else {
           checks.push(makeCheck("depth24_stencil8", "color", "Depth24/Stencil8 深度模板", "Depth24/Stencil8", "fail", "Shader failed"));
         }
