@@ -235,18 +235,32 @@ def _extract_cpu_from_brand(brand_text: str) -> tuple[str | None, str | None]:
 
 
 def _extract_desktop_gpu_fallback(gpu_text: str) -> tuple[str | None, str | None]:
-    """Identify concise desktop GPU label when running browser-only on x86/Windows/Linux/Hackintosh."""
+    """Identify concise desktop/laptop GPU label when running browser-only on x86/Windows/Linux/Hackintosh."""
     if not gpu_text:
         return None, None
-    m_nv = re.search(r"(RTX\s*\d{4}(?:\s*(?:Ti|SUPER|Laptop|Max-Q))?|GTX\s*\d{3,4}(?:\s*(?:Ti|SUPER))?|RTX\s*[A-Z]?\d{4}\s*Ada|Quadro\s+\S+)", gpu_text, re.I)
+    clean = re.sub(r"\(R\)|\(TM\)|™|®", "", gpu_text, flags=re.I)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    m_nv = re.search(
+        r"\b(RTX\s*\d{4}(?:\s*(?:Ti|SUPER|Laptop|Max-Q))?|GTX\s*\d{3,4}(?:\s*(?:Ti|SUPER))?|RTX\s*[A-Z]?\d{4}\s*Ada|GeForce\s+MX\s*\d{3}|Quadro\s+\S+)\b",
+        clean,
+        re.I,
+    )
     if m_nv:
         return re.sub(r"\s+", " ", m_nv.group(1)).strip(), "NVIDIA"
-    m_amd = re.search(r"(Radeon\s+RX\s*\d{3,4}(?:\s*(?:XTX|XT|GRE|M|S))?|Radeon\s+(?:Pro\s+\S+|Vega\s*\d+|780M|890M|680M))", gpu_text, re.I)
+    m_amd = re.search(
+        r"\b(Radeon\s+RX\s*\d{3,4}(?:\s*(?:XTX|XT|GRE|M|S))?|Radeon\s+(?:Pro\s+\S+|Vega\s*\d+|\d{3,4}[MS]|Graphics))\b",
+        clean,
+        re.I,
+    )
     if m_amd:
         return re.sub(r"\s+", " ", m_amd.group(1)).strip(), "AMD"
-    m_arc = re.search(r"(Intel(?:\(R\))?\s+Arc\s+[A-Z]?\d{3,4}[A-Z]?|Iris\s+Xe|Intel(?:\(R\))?\s+UHD\s+Graphics(?:\s+\d{3})?)", gpu_text, re.I)
-    if m_arc:
-        return re.sub(r"\(R\)", "", re.sub(r"\s+", " ", m_arc.group(1))).strip(), "Intel"
+    m_intel = re.search(
+        r"\b(Intel\s+Arc\s+(?:Pro\s+)?[A-Z]?\d{2,4}[A-Z]?|Intel\s+Arc\s+Graphics|Intel\s+Iris\s+(?:Xe|Plus(?:\s+\d{3,4})?)|Iris\s+Xe|Intel\s+UHD\s+Graphics(?:\s+\d{3,4})?|Intel\s+HD\s+Graphics(?:\s+\d{3,4})?)\b",
+        clean,
+        re.I,
+    )
+    if m_intel:
+        return re.sub(r"\s+", " ", m_intel.group(1)).strip(), "Intel"
     return None, None
 
 

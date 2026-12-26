@@ -1223,6 +1223,7 @@ class Database:
         self,
         *,
         category: str = "overall",
+        scope: str = "all",
         os_family: str | None = None,
         soc_id: str | None = None,
         page_size: int | None = None,
@@ -1235,15 +1236,31 @@ class Database:
         offset: int = 0,
     ) -> dict[str, Any]:
         sort_col = SORT_COLUMNS.get(category, "overall_score")
-        where: list[str] = [
+        base_where: list[str] = [
             "integrity_status = 'ok'",
             "is_superseded = 0",
             "github_id NOT IN (SELECT github_id FROM banned_users)",
         ]
-        params: list[Any] = []
-
         if category in ("overall", "cpu_single", "cpu_multi", "memory", "gpu", "extreme"):
-            where.append(f"{sort_col} IS NOT NULL")
+            base_where.append(f"{sort_col} IS NOT NULL")
+
+        unixnu_expr = "(is_unixnu = 1 OR COALESCE(json_extract(resolution_json, '$.platform_type'), '') = 'unixnu')"
+        desktop_expr = (
+            "(is_unixnu = 0 AND ("
+            "COALESCE(json_extract(resolution_json, '$.platform_type'), '') IN ('hackintosh', 'windows_x64', 'woa', 'linux') "
+            "OR (COALESCE(json_extract(resolution_json, '$.platform_type'), '') = 'apple_stock' AND os_family = 'macOS') "
+            "OR (COALESCE(json_extract(resolution_json, '$.platform_type'), '') = '' AND os_family IN ('macOS', 'Windows', 'Linux'))"
+            "))"
+        )
+
+        scope_where = list(base_where)
+        if scope == "unixnu":
+            scope_where.append(unixnu_expr)
+        elif scope == "desktop":
+            scope_where.append(desktop_expr)
+
+        where = list(scope_where)
+        params: list[Any] = []
         if verified_only:
             where.append("verified_hw = 1")
         if os_family and os_family != "all":
@@ -1274,6 +1291,10 @@ class Database:
             )
             params.extend([like] * 10)
 
+        base_sql = f"WHERE {' AND '.join(base_where)}"
+        scope_totals_where = [*base_where, *(["verified_hw = 1"] if verified_only else [])]
+        scope_totals_sql = f"WHERE {' AND '.join(scope_totals_where)}"
+        scope_sql = f"WHERE {' AND '.join(scope_where)}"
         where_sql = f"WHERE {' AND '.join(where)}" if where else ""
         order_sql = f"ORDER BY {sort_col} DESC, COALESCE(overall_score, 0) DESC, created_at DESC"
 
@@ -1281,8 +1302,13 @@ class Database:
             total = conn.execute(f"SELECT COUNT(*) AS cnt FROM submissions {where_sql}", params).fetchone()["cnt"]
             counts_row = conn.execute(
                 "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
-                "SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions "
-                "WHERE integrity_status = 'ok' AND is_superseded = 0 AND github_id NOT IN (SELECT github_id FROM banned_users)"
+                f"SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions {scope_sql}"
+            ).fetchone()
+            scope_row = conn.execute(
+                f"SELECT COUNT(*) AS all_cnt, "
+                f"SUM(CASE WHEN {unixnu_expr} THEN 1 ELSE 0 END) AS unixnu_cnt, "
+                f"SUM(CASE WHEN {desktop_expr} THEN 1 ELSE 0 END) AS desktop_cnt "
+                f"FROM submissions {scope_totals_sql}"
             ).fetchone()
             ver_rows = conn.execute(
                 "SELECT DISTINCT client_version FROM submissions WHERE integrity_status = 'ok' AND is_superseded = 0"
@@ -1318,6 +1344,12 @@ class Database:
 
         return {
             "category": category,
+            "scope": scope,
+            "scope_totals": {
+                "unixnu": int(scope_row["unixnu_cnt"] or 0),
+                "desktop": int(scope_row["desktop_cnt"] or 0),
+                "all": int(scope_row["all_cnt"] or 0),
+            },
             "current_version": settings.bench_version,
             "available_versions": available_versions,
             "verified_only": verified_only,
