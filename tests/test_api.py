@@ -974,3 +974,54 @@ def test_frozen_browser_os_version_correction() -> None:
     # Real pre-26 Safari 18.7 stays 18.7
     old_ios_ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1"
     assert _fix_frozen_browser_os_version("iOS", "18.7", old_ios_ua, False) == "18.7"
+
+
+def test_default_leaderboard_dedupes_old_versions_while_filter_keeps_history(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login_user(client, monkeypatch)
+
+    def _submit_version(ver: str, sieve_val: float) -> str:
+        _clear_rate_limits(app_main.db)
+        st = client.post("/api/v1/bench/start", json={"mode": "overall"}).json()
+        _backdate_ticket(app_main.db, st["ticket"], seconds_ago=95)
+        for idx in range(6):
+            client.post("/api/v1/bench/heartbeat", json={"ticket": st["ticket"], "stage": "cpu_single", "step_key": f"s{idx}"})
+        sub = {
+            "cpu_int_sieve": {"score": 100, "value": sieve_val, "unit": "MOPS"},
+            "cpu_multi_fp64": {"score": 100, "value": 10.0, "unit": "GFLOPS"},
+            "mem_seq_read": {"score": 100, "value": 20.0, "unit": "GB/s"},
+            "gpu_shader_fp32": {"score": 100, "value": 100.0, "unit": "GFLOPS"},
+        }
+        r = client.post(
+            "/api/v1/submissions",
+            json={
+                "schema_version": "1.0",
+                "mode": "overall",
+                "client_version": ver,
+                "bench_ticket": st["ticket"],
+                "proof_hash": compute_bound_proof_hash(
+                    compute_challenge_hash(st["nonce"], st["challenge_iters"]),
+                    "overall",
+                    sub,
+                ),
+                "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 16384},
+                "hardware": {"cpu_cores": 8, "ram_mb": 16384, "gpu_name": "Adreno 840", "gpu_backend": "NativeMetal"},
+                "scores": {"cpu_single": 100, "cpu_multi": 100, "memory": 100, "gpu": 100, "subtests": sub},
+            },
+        )
+        assert r.status_code == 201
+        return r.json()["id"]
+
+    # Older v2.0 has a higher raw score; newer v2.3 MUST supersede it on the default leaderboard
+    id_v20 = _submit_version("web-2.0", 5000.0)
+    id_v23 = _submit_version("web-2.3", 2000.0)
+
+    lb_default = client.get("/api/v1/leaderboard?category=overall&scope=all&verified_only=false").json()
+    assert lb_default["total"] == 1
+    assert lb_default["items"][0]["id"] == id_v23
+    assert lb_default["items"][0]["bench_version"] == "v2.3"
+    assert lb_default["scope_totals"]["all"] == 1
+
+    # Explicit version filter can still browse the archived v2.0 record
+    lb_v20 = client.get("/api/v1/leaderboard?category=overall&scope=all&verified_only=false&version=v2.0").json()
+    assert lb_v20["total"] == 1
+    assert lb_v20["items"][0]["id"] == id_v20

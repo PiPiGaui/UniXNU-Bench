@@ -226,6 +226,83 @@ def normalize_bench_version(client_version: str) -> str:
     return raw if raw.startswith("v") else f"v{raw}"
 
 
+def _version_sort_key(client_version: str) -> tuple[int, ...]:
+    ver = normalize_bench_version(client_version).lstrip("vV")
+    nums = [int(p) for p in re.findall(r"\d+", ver)]
+    return tuple(nums) if nums else (0,)
+
+
+def _dedupe_rows_latest_version(rows: list[sqlite3.Row], sort_col: str, *, include_mode: bool = False) -> list[sqlite3.Row]:
+    """Keep only the newest-version (then highest-scoring) row per (user, soc, board, os, verified_hw)."""
+    winners: dict[tuple[Any, ...], tuple[tuple[Any, ...], sqlite3.Row]] = {}
+    for r in rows:
+        board_key = str(r["adapted_board"] or r["board_codename"] or "").strip().lower()
+        key: tuple[Any, ...] = (
+            int(r["github_id"]),
+            str(r["soc_id"] or "").strip().lower(),
+            board_key,
+            str(r["os_family"] or "").strip().lower(),
+            int(r["verified_hw"] or 0),
+        )
+        if include_mode:
+            key = (*key, str(r["run_mode"] or "").strip().lower())
+        ver_key = _version_sort_key(str(r["client_version"] or ""))
+        if sort_col == "created_at":
+            rank_key: tuple[Any, ...] = (ver_key, str(r["created_at"] or ""), int(r["overall_score"] or 0))
+        else:
+            score_val = r[sort_col]
+            rank_key = (
+                ver_key,
+                float(score_val) if score_val is not None else -1.0,
+                float(r["overall_score"] or 0),
+                str(r["created_at"] or ""),
+            )
+        prev = winners.get(key)
+        if prev is None or rank_key > prev[0]:
+            winners[key] = (rank_key, r)
+    deduped = [item[1] for item in winners.values()]
+    if sort_col == "created_at":
+        deduped.sort(key=lambda r: (str(r["created_at"] or ""), int(r["overall_score"] or 0)), reverse=True)
+    else:
+        deduped.sort(
+            key=lambda r: (
+                float(r[sort_col]) if r[sort_col] is not None else -1.0,
+                float(r["overall_score"] or 0),
+                str(r["created_at"] or ""),
+            ),
+            reverse=True,
+        )
+    return deduped
+
+
+def _row_is_unixnu(row: sqlite3.Row) -> bool:
+    if int(row["is_unixnu"] or 0) == 1:
+        return True
+    try:
+        res = json.loads(row["resolution_json"] or "{}")
+        return str(res.get("platform_type") or "") == "unixnu"
+    except Exception:
+        return False
+
+
+def _row_is_desktop(row: sqlite3.Row) -> bool:
+    if int(row["is_unixnu"] or 0) != 0:
+        return False
+    pt = ""
+    try:
+        res = json.loads(row["resolution_json"] or "{}")
+        pt = str(res.get("platform_type") or "")
+    except Exception:
+        pt = ""
+    if pt in ("hackintosh", "windows_x64", "woa", "linux"):
+        return True
+    if pt == "apple_stock" and str(row["os_family"] or "") == "macOS":
+        return True
+    if not pt and str(row["os_family"] or "") in ("macOS", "Windows", "Linux"):
+        return True
+    return False
+
+
 class Database:
     def __init__(self, db_path: Path | None = None) -> None:
         self.db_path = db_path or settings.db_path
@@ -1346,48 +1423,95 @@ class Database:
             )
             params.extend([like] * 10)
 
-        base_sql = f"WHERE {' AND '.join(base_where)}"
         scope_totals_where = [*base_where, *(["verified_hw = 1"] if verified_only else [])]
         scope_totals_sql = f"WHERE {' AND '.join(scope_totals_where)}"
         scope_sql = f"WHERE {' AND '.join(scope_where)}"
         where_sql = f"WHERE {' AND '.join(where)}" if where else ""
         order_sql = f"ORDER BY {sort_col} DESC, COALESCE(overall_score, 0) DESC, created_at DESC"
+        dedupe_across_versions = not (bench_version and bench_version != "all")
+        include_mode = category == "newest"
 
         with self.connect() as conn:
-            total = conn.execute(f"SELECT COUNT(*) AS cnt FROM submissions {where_sql}", params).fetchone()["cnt"]
-            counts_row = conn.execute(
-                "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
-                f"SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions {scope_sql}"
-            ).fetchone()
-            scope_row = conn.execute(
-                f"SELECT COUNT(*) AS all_cnt, "
-                f"SUM(CASE WHEN {unixnu_expr} THEN 1 ELSE 0 END) AS unixnu_cnt, "
-                f"SUM(CASE WHEN {desktop_expr} THEN 1 ELSE 0 END) AS desktop_cnt "
-                f"FROM submissions {scope_totals_sql}"
-            ).fetchone()
             ver_rows = conn.execute(
                 "SELECT DISTINCT client_version FROM submissions WHERE integrity_status = 'ok' AND is_superseded = 0"
             ).fetchall()
-            max_row = conn.execute(
-                f"""
-                SELECT
-                    MAX(overall_score) AS overall,
-                    MAX(cpu_single) AS cpu_single,
-                    MAX(cpu_multi) AS cpu_multi,
-                    MAX(memory_score) AS memory,
-                    MAX(gpu_score) AS gpu,
-                    MAX(extreme_score) AS extreme
-                FROM submissions {where_sql}
-                """,
-                params,
-            ).fetchone()
-            rows = conn.execute(
-                f"SELECT * FROM submissions {where_sql} {order_sql} LIMIT ? OFFSET ?",
-                [*params, limit, offset],
-            ).fetchall()
+            if dedupe_across_versions:
+                filtered_rows = _dedupe_rows_latest_version(
+                    conn.execute(f"SELECT * FROM submissions {where_sql} {order_sql}", params).fetchall(),
+                    sort_col,
+                    include_mode=include_mode,
+                )
+                scope_all_rows = _dedupe_rows_latest_version(
+                    conn.execute(f"SELECT * FROM submissions {scope_sql}").fetchall(),
+                    sort_col,
+                    include_mode=include_mode,
+                )
+                scope_total_rows = _dedupe_rows_latest_version(
+                    conn.execute(f"SELECT * FROM submissions {scope_totals_sql}").fetchall(),
+                    sort_col,
+                    include_mode=include_mode,
+                )
+                total = len(filtered_rows)
+                verified_total = sum(1 for r in scope_all_rows if int(r["verified_hw"] or 0) == 1)
+                unverified_total = sum(1 for r in scope_all_rows if int(r["verified_hw"] or 0) == 0)
+                unixnu_total = sum(1 for r in scope_total_rows if _row_is_unixnu(r))
+                desktop_total = sum(1 for r in scope_total_rows if _row_is_desktop(r))
+                all_total = len(scope_total_rows)
+                max_scores = {
+                    "overall": max((int(r["overall_score"]) for r in filtered_rows if r["overall_score"] is not None), default=1),
+                    "cpu_single": max((int(r["cpu_single"]) for r in filtered_rows if r["cpu_single"] is not None), default=1),
+                    "cpu_multi": max((int(r["cpu_multi"]) for r in filtered_rows if r["cpu_multi"] is not None), default=1),
+                    "memory": max((int(r["memory_score"]) for r in filtered_rows if r["memory_score"] is not None), default=1),
+                    "gpu": max((int(r["gpu_score"]) for r in filtered_rows if r["gpu_score"] is not None), default=1),
+                    "extreme": max((int(r["extreme_score"]) for r in filtered_rows if r["extreme_score"] is not None), default=1),
+                }
+                rows = filtered_rows[offset : offset + limit]
+            else:
+                total = int(conn.execute(f"SELECT COUNT(*) AS cnt FROM submissions {where_sql}", params).fetchone()["cnt"])
+                counts_row = conn.execute(
+                    "SELECT SUM(CASE WHEN verified_hw = 1 THEN 1 ELSE 0 END) AS verified_cnt, "
+                    f"SUM(CASE WHEN verified_hw = 0 THEN 1 ELSE 0 END) AS unverified_cnt FROM submissions {scope_sql}"
+                ).fetchone()
+                scope_row = conn.execute(
+                    f"SELECT COUNT(*) AS all_cnt, "
+                    f"SUM(CASE WHEN {unixnu_expr} THEN 1 ELSE 0 END) AS unixnu_cnt, "
+                    f"SUM(CASE WHEN {desktop_expr} THEN 1 ELSE 0 END) AS desktop_cnt "
+                    f"FROM submissions {scope_totals_sql}"
+                ).fetchone()
+                max_row = conn.execute(
+                    f"""
+                    SELECT
+                        MAX(overall_score) AS overall,
+                        MAX(cpu_single) AS cpu_single,
+                        MAX(cpu_multi) AS cpu_multi,
+                        MAX(memory_score) AS memory,
+                        MAX(gpu_score) AS gpu,
+                        MAX(extreme_score) AS extreme
+                    FROM submissions {where_sql}
+                    """,
+                    params,
+                ).fetchone()
+                verified_total = int(counts_row["verified_cnt"] or 0)
+                unverified_total = int(counts_row["unverified_cnt"] or 0)
+                unixnu_total = int(scope_row["unixnu_cnt"] or 0)
+                desktop_total = int(scope_row["desktop_cnt"] or 0)
+                all_total = int(scope_row["all_cnt"] or 0)
+                max_scores = {
+                    "overall": max_row["overall"] or 1,
+                    "cpu_single": max_row["cpu_single"] or 1,
+                    "cpu_multi": max_row["cpu_multi"] or 1,
+                    "memory": max_row["memory"] or 1,
+                    "gpu": max_row["gpu"] or 1,
+                    "extreme": max_row["extreme"] or 1,
+                }
+                rows = conn.execute(
+                    f"SELECT * FROM submissions {where_sql} {order_sql} LIMIT ? OFFSET ?",
+                    [*params, limit, offset],
+                ).fetchall()
 
         available_versions = sorted(
             {settings.bench_version, *(normalize_bench_version(r["client_version"]) for r in ver_rows)},
+            key=_version_sort_key,
             reverse=True,
         )
 
@@ -1401,26 +1525,19 @@ class Database:
             "category": category,
             "scope": scope,
             "scope_totals": {
-                "unixnu": int(scope_row["unixnu_cnt"] or 0),
-                "desktop": int(scope_row["desktop_cnt"] or 0),
-                "all": int(scope_row["all_cnt"] or 0),
+                "unixnu": unixnu_total,
+                "desktop": desktop_total,
+                "all": all_total,
             },
             "current_version": settings.bench_version,
             "available_versions": available_versions,
             "verified_only": verified_only,
-            "verified_total": int(counts_row["verified_cnt"] or 0),
-            "unverified_total": int(counts_row["unverified_cnt"] or 0),
+            "verified_total": verified_total,
+            "unverified_total": unverified_total,
             "total": int(total),
             "limit": limit,
             "offset": offset,
-            "max_scores": {
-                "overall": max_row["overall"] or 1,
-                "cpu_single": max_row["cpu_single"] or 1,
-                "cpu_multi": max_row["cpu_multi"] or 1,
-                "memory": max_row["memory"] or 1,
-                "gpu": max_row["gpu"] or 1,
-                "extreme": max_row["extreme"] or 1,
-            },
+            "max_scores": max_scores,
             "items": items,
         }
 
