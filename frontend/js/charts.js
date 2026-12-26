@@ -14,6 +14,19 @@ export function fmtNum(val) {
   return Number(val).toLocaleString("en-US");
 }
 
+export function chipKindLabel(soc) {
+  const id = String(soc?.id || "");
+  const method = String(soc?.method || "");
+  if (
+    /Browser GPU Detect/i.test(method) ||
+    /\b(?:UHD|HD|Iris|Arc)\s*(?:Graphics|Xe|Plus|Pro|[A-Z]?\d{2,4}[A-Z]?)\b|\b(?:RTX|GTX|Radeon|GeForce|Quadro)\b/i.test(id)
+  ) {
+    return "GPU";
+  }
+  if (["Intel", "AMD"].includes(soc?.vendor)) return "CPU";
+  return "SoC";
+}
+
 export function osBadgeHtml(os, lang = "zh") {
   const fam = (os && os.family) || "Other";
   const clsMap = {
@@ -26,7 +39,7 @@ export function osBadgeHtml(os, lang = "zh") {
     Linux: "badge-linux",
   };
   const cls = clsMap[fam] || "badge-muted";
-  const label = fam === "HarmonyOS" && lang === "zh" ? "鸿蒙 HarmonyOS" : fam;
+  const label = fam === "HarmonyOS" && lang === "zh" ? "鸿蒙" : fam;
   const ver = os && os.version ? ` ${os.version}` : "";
   return `<span class="badge ${cls}">${escapeHtml(label + ver)}</span>`;
 }
@@ -39,13 +52,13 @@ export function platformBadgeHtml(soc, os, device, lang = "zh") {
   const isX64 = archNorm.includes("x86") || archNorm.includes("amd64") || archNorm === "x64";
 
   if (pt === "hackintosh") {
-    return `<span class="badge badge-hackintosh">${lang === "zh" ? "黑苹果 Hackintosh" : "Hackintosh"}</span>`;
+    return `<span class="badge badge-hackintosh">${lang === "zh" ? "黑苹果" : "Hackintosh"}</span>`;
   }
   if (pt === "apple_stock") {
-    return `<span class="badge badge-muted">${lang === "zh" ? "白苹果" : "Apple"}</span>`;
+    return `<span class="badge badge-muted">${lang === "zh" ? "Apple" : "Apple"}</span>`;
   }
   if (pt === "woa" || (os?.family === "Windows" && isArm)) {
-    return `<span class="badge badge-woa mono">WoA · ARM64</span>`;
+    return `<span class="badge badge-woa mono">WoA</span>`;
   }
   if (pt === "windows_x64" || (os?.family === "Windows" && isX64)) {
     return `<span class="badge badge-muted mono">x64</span>`;
@@ -81,10 +94,10 @@ export function gpuBackendBadgeHtml(backend, gpuCount = 1, vramGb = 0) {
 }
 
 const SERIES_COLORS = [
-  { stroke: "#0a58ca", fill: "rgba(10, 88, 202, 0.14)" },
-  { stroke: "#141413", fill: "rgba(20, 20, 19, 0.10)" },
-  { stroke: "#166534", fill: "rgba(22, 101, 52, 0.14)" },
-  { stroke: "#9a3412", fill: "rgba(154, 52, 18, 0.14)" },
+  { stroke: "var(--accent-blue)", fill: "color-mix(in srgb, var(--accent-blue) 16%, transparent)" },
+  { stroke: "var(--text-primary)", fill: "color-mix(in srgb, var(--text-primary) 12%, transparent)" },
+  { stroke: "var(--ok-text)", fill: "color-mix(in srgb, var(--ok-text) 16%, transparent)" },
+  { stroke: "var(--warn-text)", fill: "color-mix(in srgb, var(--warn-text) 16%, transparent)" },
 ];
 
 /**
@@ -161,7 +174,7 @@ export function renderClusterTopology(clusters, totalCores, arch = "") {
       : aLow.includes("arm") || aLow.includes("aarch")
         ? "ARM64"
         : "CPU";
-    return `<div class="cluster-bar"><div class="cluster-seg cluster-p" style="flex:1">${totalCores || 8}× ${archTag} Threads</div></div>`;
+    return `<div class="cluster-bar"><div class="cluster-seg" style="flex:1;background:var(--bg-elevated);color:var(--text-secondary)">${totalCores || 8}× ${archTag} Threads</div></div>`;
   }
   const segs = clusters
     .map((c) => {
@@ -171,6 +184,75 @@ export function renderClusterTopology(clusters, totalCores, arch = "") {
     })
     .join("");
   return `<div class="cluster-bar">${segs}</div>`;
+}
+
+const VENDOR_PALETTE = {
+  Qualcomm: { bg: "#17171b", fg: "#ffffff", label: "Qualcomm" },
+  Apple: { bg: "var(--bar-apple-bg)", fg: "var(--bar-apple-fg)", label: "Apple" },
+  MediaTek: { bg: "#ffffff", fg: "#17171b", label: "MediaTek" },
+  AMD: { bg: "#5c5c66", fg: "#ffffff", label: "AMD" },
+  Intel: { bg: "#383842", fg: "#ffffff", label: "Intel" },
+  NVIDIA: { bg: "#16a34a", fg: "#ffffff", label: "NVIDIA" },
+  Samsung: { bg: "#4f46e5", fg: "#ffffff", label: "Samsung" },
+  Google: { bg: "#059669", fg: "#ffffff", label: "Google" },
+  HiSilicon: { bg: "#7c3aed", fg: "#ffffff", label: "HiSilicon" },
+  Unisoc: { bg: "#ea580c", fg: "#ffffff", label: "Unisoc" },
+};
+
+export function vendorColor(vendor) {
+  return VENDOR_PALETTE[vendor] || { bg: "#64748b", fg: "#ffffff", label: vendor || "Other" };
+}
+
+export function renderIndexBarChart(items, metricKey, maxScore) {
+  const top = (items || []).slice(0, 12).filter((it) => typeof it.scores?.[metricKey] === "number");
+  if (!top.length) return "";
+  const maxVal = Math.max(1, maxScore || top[0]?.scores?.[metricKey] || 1);
+  const vendorsUsed = [];
+  const seen = new Set();
+  for (const it of top) {
+    const v = it.soc?.vendor || "Other";
+    if (!seen.has(v)) {
+      seen.add(v);
+      vendorsUsed.push({ key: v, ...vendorColor(v) });
+    }
+  }
+
+  const barsHtml = top
+    .map((it) => {
+      const val = it.scores[metricKey];
+      const hPct = Math.max(18, Math.round((val / maxVal) * 100));
+      const vc = vendorColor(it.soc?.vendor);
+      const shortName = it.author?.board_repo
+        ? it.author.board_repo.split("/").pop().replace(/^UniXNU-/i, "")
+        : (it.soc?.id && it.soc.id !== "UNKNOWN" ? it.soc.id : (it.device?.name || "Device"));
+      const subChip = it.soc?.id && it.soc.id !== "UNKNOWN" && it.author?.board_repo ? it.soc.id : "";
+      const tip = `${it.device?.name_zh || it.device?.name || shortName} · ${val.toLocaleString("en-US")}`;
+      return `
+        <button type="button" class="aa-bar-col" data-open-modal="${escapeHtml(it.id)}" title="${escapeHtml(tip)}">
+          <div class="aa-bar-track">
+            <div class="aa-bar" style="height:${hPct}%;background:${vc.bg};color:${vc.fg}">
+              <span class="aa-bar-val num">${escapeHtml(val.toLocaleString("en-US"))}</span>
+            </div>
+          </div>
+          <span class="aa-bar-lbl">${escapeHtml(shortName)}</span>
+          ${subChip ? `<span class="aa-bar-sub mono">${escapeHtml(subChip)}</span>` : `<span class="aa-bar-sub">&nbsp;</span>`}
+        </button>`;
+    })
+    .join("");
+
+  const legendHtml = vendorsUsed
+    .map((v) => `<span class="aa-legend-item"><span class="aa-legend-swatch" style="background:${v.bg}"></span>${escapeHtml(v.label)}</span>`)
+    .join("");
+
+  return `
+    <div class="aa-chart-body">
+      <div class="aa-gridlines" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="aa-bars">${barsHtml}</div>
+    </div>
+    <div class="aa-legend">${legendHtml}</div>
+  `;
 }
 
 export { SERIES_COLORS };

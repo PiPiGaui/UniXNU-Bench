@@ -5,136 +5,136 @@
 import { api } from "./api.js";
 import { detectHardware } from "./detector.js";
 import { executeBenchmark, BENCH_VERSION, BENCH_CLIENT_VERSION } from "./benchEngine.js";
-import { escapeHtml, fmtNum, osBadgeHtml, platformBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology } from "./charts.js";
+import { escapeHtml, fmtNum, chipKindLabel, osBadgeHtml, platformBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology, renderIndexBarChart } from "./charts.js";
 
 const TEXT = {
   zh: {
-    title: "UniXNU 开放硬件跑分",
-    sub: "不限架构与系统（UniXNU / 白苹果 / 黑苹果 / 安卓 / 鸿蒙 / Windows / WoA / Linux）· 硬件能跑多少分就多少分",
-    detecting: "正在全面检测硬件、屏幕刷新率、编解码器与真实 SoC…",
-    hwDetailBtn: "完整体检",
-    editDevice: "修正机型",
+    title: "UniXNU Bench",
+    sub: "跨平台硬件基准测试",
+    detecting: "正在检测硬件…",
+    hwDetailBtn: "规格",
+    editDevice: "编辑",
     saveDevice: "确认",
-    modeOverall: "综合跑分",
-    modeExtreme: "极限性能",
-    modeSingle: "CPU 单核",
-    modeMulti: "CPU 多核",
-    modeMemory: "内存与缓存",
-    modeGpu: "GPU 图形",
+    modeOverall: "综合",
+    modeExtreme: "极限",
+    modeSingle: "单核",
+    modeMulti: "多核",
+    modeMemory: "内存",
+    modeGpu: "GPU",
     modeExtremeCpu: "CPU 极限",
-    modeExtremeGpu: "显卡极限",
-    startBtn: "开始跑分",
-    ghLoginStart: "使用 GitHub 登录后开始跑分",
-    ghLoginBtn: "GitHub 登录",
+    modeExtremeGpu: "GPU 极限",
+    startBtn: "开始测试",
+    ghLoginStart: "使用 GitHub 登录",
+    ghLoginBtn: "登录",
     ghLogoutBtn: "退出",
-    ghRequiredHint: "为防刷榜与核验测试者身份，需要通过 GitHub OAuth 登录后才能运行测试并上榜",
-    ghNotConfigured: "服务器尚未配置 GitHub OAuth 环境变量（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），配置完成后即可一键登录测试。",
-    stopBtn: "停止测试",
-    rerunBtn: "再测一次",
-    publishBtn: "以 GitHub 身份上传上榜",
-    publishing: "正在上传…",
-    published: "已发布到排行榜！",
+    ghRequiredHint: "登录后可运行测试并提交成绩",
+    ghNotConfigured: "未配置 GitHub OAuth（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET）",
+    stopBtn: "停止",
+    rerunBtn: "重测",
+    publishBtn: "提交成绩",
+    publishing: "提交中…",
+    published: "已提交",
     hintByMode: {
-      overall: "完整 25–26 项深度压测（每项 3–4 秒 + 5 波 12.5 秒全核稳态 · 通用 GPU + Metal + WebGPU 高载）· 约 100 秒",
-      extreme: "极限性能压榨模式：CPU 极限（128×128 FP64 / 全核 WASM+加密 / 5 波烤机）+ 显卡极限（2K FP32 满载 / 112 步光追软阴影 / 48 层显存带宽 / WebGPU 16MB 算力 · 通用 + Metal）· 约 50 秒",
-      cpu_single: "7 项单核深度测试（每项 3 秒，检验大小核调度锁核与峰值持续睿频）· 约 22 秒",
-      cpu_multi: "5 项全核与调度压测（每项 3.6 秒 + 5 波 12.5 秒持续稳态与核间均衡度）· 约 28 秒",
-      memory: "7 项内存与 I/O 深度测试（每项 3 秒+ · 4 级缓存阶梯 / 多核带宽 / 64M 存储 / 音频 DSP）· 约 22 秒",
-      gpu: "6–7 项通用 GPU + Metal 高载压测（1K 自适应满载 FBO / 16 组 PSO / 3D 光线步进 / 240 帧 VSync / WebGPU）· 约 26 秒",
+      overall: "25–26 项测试 · 约 100 秒",
+      extreme: "CPU / GPU 满载测试 · 约 50 秒",
+      cpu_single: "7 项单核测试 · 约 22 秒",
+      cpu_multi: "5 项多核与稳态测试 · 约 28 秒",
+      memory: "7 项内存、缓存与 I/O 测试 · 约 22 秒",
+      gpu: "6–7 项图形与算力测试 · 约 26 秒",
     },
     allOs: "全部",
-    searchPlaceholder: "搜索机型、SoC 或提交者…",
+    searchPlaceholder: "搜索设备、SoC 或用户",
     colRank: "排名",
-    colDevice: "GitHub / 适配板子 / 芯片与系统",
+    colDevice: "设备",
     colScore: "得分",
     colSingle: "单核",
     colMulti: "多核",
     colMemory: "内存",
     colGpu: "GPU",
-    emptyTitle: "排行榜暂无跑分记录",
-    empty: "已清空全部示例数据 · 登录 GitHub 跑完第一轮实测即可成为首位上榜者",
-    footer: "开源跨平台硬件跑分榜 · 支持 UniXNU / 白苹果 / 黑苹果 / Windows / WoA / 安卓 / 鸿蒙 / Linux",
-    iodtBadge: "IODeviceTree 精确识别",
-    repoBadge: "UniXNU 仓库关联",
-    gpuBadge: "GPU 自动识别",
-    browserBadge: "浏览器识别",
-    modalHardware: "硬件与 SoC 识别详情",
-    modalSubtests: "全部子项实测数据",
-    modalRadar: "五维雷达图",
-    spoofTag: "Apple 伪装层",
-    realTag: "真实设备树",
-    subtestsSummary: "查看全部实测子项明细",
-    cacheTitle: "四级缓存阶梯延迟实测（Pointer-Chasing）",
-    stabilityLabel: "持续稳态保持率",
+    emptyTitle: "暂无记录",
+    empty: "登录后运行测试即可提交首条成绩",
+    footer: "开源跨平台硬件基准测试",
+    iodtBadge: "IODeviceTree",
+    repoBadge: "仓库关联",
+    gpuBadge: "GPU 识别",
+    browserBadge: "浏览器检测",
+    modalHardware: "硬件与设备树",
+    modalSubtests: "子项成绩",
+    modalRadar: "五维对比",
+    spoofTag: "伪装层",
+    realTag: "设备树",
+    subtestsSummary: "子项明细",
+    cacheTitle: "缓存延迟",
+    stabilityLabel: "稳态",
   },
   en: {
-    title: "UniXNU Open Hardware Benchmark",
-    sub: "Open to every platform (UniXNU / Apple / Hackintosh / Android / HarmonyOS / Windows / WoA / Linux) — let your hardware speak",
-    detecting: "Inspecting hardware, display Hz, video codecs, GPU limits & real SoC…",
-    hwDetailBtn: "Full Specs",
-    editDevice: "Edit Device",
+    title: "UniXNU Bench",
+    sub: "Cross-platform hardware benchmark",
+    detecting: "Detecting hardware…",
+    hwDetailBtn: "Specs",
+    editDevice: "Edit",
     saveDevice: "Apply",
     modeOverall: "Overall",
     modeExtreme: "Extreme",
-    modeSingle: "CPU Single",
-    modeMulti: "CPU Multi",
+    modeSingle: "Single",
+    modeMulti: "Multi",
     modeMemory: "Memory",
     modeGpu: "GPU",
     modeExtremeCpu: "CPU Extreme",
     modeExtremeGpu: "GPU Extreme",
-    startBtn: "Start Benchmark",
-    ghLoginStart: "Sign in with GitHub to Benchmark",
-    ghLoginBtn: "GitHub Login",
+    startBtn: "Start",
+    ghLoginStart: "Sign in with GitHub",
+    ghLoginBtn: "Sign in",
     ghLogoutBtn: "Sign out",
-    ghRequiredHint: "GitHub OAuth sign-in is required to run benchmarks and publish verified scores",
-    ghNotConfigured: "GitHub OAuth is not configured on this server yet (set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET).",
-    stopBtn: "Abort",
-    rerunBtn: "Run Again",
-    publishBtn: "Publish as GitHub User",
-    publishing: "Publishing…",
-    published: "Published to Leaderboard!",
+    ghRequiredHint: "Sign in to run and submit",
+    ghNotConfigured: "GitHub OAuth is not configured (set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET).",
+    stopBtn: "Stop",
+    rerunBtn: "Rerun",
+    publishBtn: "Submit",
+    publishing: "Submitting…",
+    published: "Submitted",
     hintByMode: {
-      overall: "Full 25–26 sustained workloads (3–4s each + 5-wave 12.5s stress · Universal GPU + Metal + WebGPU) · ~100s",
-      extreme: "Extreme Burn-In: CPU Extreme (128×128 FP64 / WASM+Crypto / 5-Wave Torture) + GPU Extreme (2K FP32 Burn / 112-Step RT+AO / 48-Layer VRAM / WebGPU 16MB Compute) · ~50s",
-      cpu_single: "7 Single-Core sustained tests (3s each · prime-core scheduler pinning & boost sustain) · ~22s",
-      cpu_multi: "5 Multi-Core & scheduler tests (3.6s each + 5-wave 12.5s sustained stability & balance) · ~28s",
-      memory: "7 Memory, Cache & I/O tests (3s+ each · L1-L2-L3-DRAM staircase / Multi-BW / 64M Storage / Audio) · ~22s",
-      gpu: "6–7 Universal GPU + Metal sustained tests (1K Adaptive FBO / 16-Shader PSO / 3D SDF / 240-Frame VSync / WebGPU) · ~26s",
+      overall: "25–26 tests · ~100s",
+      extreme: "CPU / GPU burn-in · ~50s",
+      cpu_single: "7 single-core tests · ~22s",
+      cpu_multi: "5 multi-core & stability tests · ~28s",
+      memory: "7 memory, cache & I/O tests · ~22s",
+      gpu: "6–7 graphics & compute tests · ~26s",
     },
     allOs: "All",
-    searchPlaceholder: "Search device, SoC, or submitter…",
+    searchPlaceholder: "Search device, SoC, or user",
     colRank: "Rank",
-    colDevice: "GitHub / Board / Chip & Platform",
+    colDevice: "Device",
     colScore: "Score",
     colSingle: "Single",
     colMulti: "Multi",
     colMemory: "Memory",
     colGpu: "GPU",
-    emptyTitle: "No Benchmark Runs Yet",
-    empty: "Zero fake data · Sign in with GitHub and run the first real benchmark to claim #1",
-    footer: "Open-source cross-platform benchmark · UniXNU / Apple / Hackintosh / Android / HarmonyOS / Windows / WoA / Linux",
-    iodtBadge: "IODeviceTree Exact",
-    repoBadge: "UniXNU Repo Linked",
-    gpuBadge: "GPU Auto-Detected",
-    browserBadge: "Browser Detected",
-    modalHardware: "Hardware & SoC Identification",
-    modalSubtests: "All Subtest Measurements",
-    modalRadar: "5-Axis Radar",
-    spoofTag: "Apple Spoof",
-    realTag: "Real Device Tree",
-    subtestsSummary: "Inspect All Measured Subtests",
-    cacheTitle: "4-Tier Cache Latency Staircase (Pointer-Chasing)",
-    stabilityLabel: "Sustained Stability",
+    emptyTitle: "No runs yet",
+    empty: "Sign in to submit the first run",
+    footer: "Open-source cross-platform benchmark",
+    iodtBadge: "IODeviceTree",
+    repoBadge: "Repo linked",
+    gpuBadge: "GPU detected",
+    browserBadge: "Browser",
+    modalHardware: "Hardware & Device Tree",
+    modalSubtests: "Subtests",
+    modalRadar: "Radar",
+    spoofTag: "Spoof",
+    realTag: "Device tree",
+    subtestsSummary: "Subtests",
+    cacheTitle: "Cache latency",
+    stabilityLabel: "Stability",
   },
 };
 
 const MODES = [
-  { id: "overall", key: "modeOverall", accent: "#0a58ca", grad: "#141413" },
-  { id: "extreme", key: "modeExtreme", accent: "#c2410c", grad: "#141413" },
-  { id: "cpu_single", key: "modeSingle", accent: "#0a58ca", grad: "#141413" },
-  { id: "cpu_multi", key: "modeMulti", accent: "#0a58ca", grad: "#141413" },
-  { id: "memory", key: "modeMemory", accent: "#0a58ca", grad: "#141413" },
-  { id: "gpu", key: "modeGpu", accent: "#0a58ca", grad: "#141413" },
+  { id: "overall", key: "modeOverall", accent: "var(--accent)", grad: "var(--accent)" },
+  { id: "extreme", key: "modeExtreme", accent: "var(--warn-text)", grad: "var(--accent)" },
+  { id: "cpu_single", key: "modeSingle", accent: "var(--accent-blue)", grad: "var(--accent)" },
+  { id: "cpu_multi", key: "modeMulti", accent: "var(--accent-blue)", grad: "var(--accent)" },
+  { id: "memory", key: "modeMemory", accent: "var(--ok-text)", grad: "var(--accent)" },
+  { id: "gpu", key: "modeGpu", accent: "var(--accent-blue)", grad: "var(--accent)" },
 ];
 
 const SUBTEST_LABELS = {
@@ -155,22 +155,22 @@ const SUBTEST_LABELS = {
   mem_stream_triad: "Mem · STREAM Triad",
   mem_cache_staircase: "Cache · 32M DRAM Latency",
   mem_multi_bw: "Mem · Multi-Thread Aggregate",
-  apple_storage_io: "Storage · Persistent OPFS/Disk",
+  apple_storage_io: "Storage · OPFS / Disk",
   apple_audio_dsp: "Audio · 48kHz Multi-Voice DSP",
   gpu_pso_compile: "GPU · 16-Shader PSO Compile",
-  gpu_shader_fp32: "GPU · 1K FP32 Fractal Shader",
+  gpu_shader_fp32: "GPU · 1K FP32 Shader",
   gpu_raymarch_3d: "GPU · 3D SDF Raymarching",
-  gpu_geometry_tris: "GPU · 150K Triangle 3D Mesh",
+  gpu_geometry_tris: "GPU · 150K Triangles",
   gpu_texture_fill: "GPU · 1K Texture Fillrate",
-  apple_vsync_compositor: "Compositor · VSync Frame Pacing",
-  gpu_webgpu_compute: "WebGPU · WGSL Compute (Universal/Metal)",
-  extreme_cpu_fp64: "CPU 极限 · 128×128 FP64 满载矩阵",
-  extreme_cpu_wasm_crypto: "CPU 极限 · 全核 WASM + AES/SHA",
-  extreme_cpu_torture: "CPU 极限 · 5 波满载烤机稳态",
-  extreme_gpu_fp32_burn: "显卡极限 · 2K FP32 满载烤机",
-  extreme_gpu_raymarch: "显卡极限 · 112 步光追软阴影 + AO",
-  extreme_gpu_vram_overdraw: "显卡极限 · 48 层纹理与显存带宽",
-  extreme_gpu_webgpu_tflops: "显卡极限 · WebGPU 16MB 算力",
+  apple_vsync_compositor: "Compositor · VSync",
+  gpu_webgpu_compute: "WebGPU · WGSL Compute",
+  extreme_cpu_fp64: "CPU 极限 · 128×128 FP64",
+  extreme_cpu_wasm_crypto: "CPU 极限 · WASM + AES/SHA",
+  extreme_cpu_torture: "CPU 极限 · 5 波稳态",
+  extreme_gpu_fp32_burn: "GPU 极限 · 2K FP32",
+  extreme_gpu_raymarch: "GPU 极限 · 112 步光追",
+  extreme_gpu_vram_overdraw: "GPU 极限 · 48 层显存带宽",
+  extreme_gpu_webgpu_tflops: "GPU 极限 · WebGPU 16MB",
   // Legacy demo keys
   cpu_int_single: "CPU Integer (1T)",
   cpu_fp_single: "CPU Float / Matrix (1T)",
@@ -201,6 +201,7 @@ const state = {
   overrides: { claimed_soc: "", claimed_device: "", os_family: "", ioreg_text: "" },
   abortCtrl: null,
 
+  boardScope: "unixnu", // unixnu | desktop | all
   boardCategory: "overall",
   boardOs: "all",
   boardVerifiedOnly: true,
@@ -251,21 +252,21 @@ function renderAdaptationGrid(adaptation) {
   ];
   const stateLabel = (st) => {
     if (state.lang === "zh") {
-      if (st === "ok") return "✓ 满血正常";
-      if (st === "compat") return "◐ 兼容层";
-      if (st === "degraded") return "▲ 降级/偏低";
-      return "✕ 未适配";
+      if (st === "ok") return "正常";
+      if (st === "compat") return "兼容";
+      if (st === "degraded") return "降级";
+      return "缺失";
     }
-    if (st === "ok") return "✓ Full HW";
-    if (st === "compat") return "◐ Compat";
-    if (st === "degraded") return "▲ Degraded";
-    return "✕ Missing";
+    if (st === "ok") return "OK";
+    if (st === "compat") return "Compat";
+    if (st === "degraded") return "Degraded";
+    return "Missing";
   };
 
   return `
     <div style="width:100%">
       <div class="field-label" style="text-align:left;margin-bottom:6px">
-        ${state.lang === "zh" ? `系统硬件与子系统适配体检 · 综合适配度 ${adaptation.score}%` : `System & Subsystem Adaptation · ${adaptation.score}%`}
+        ${state.lang === "zh" ? `适配度 ${adaptation.score}%` : `Adaptation ${adaptation.score}%`}
       </div>
       <div class="adapt-grid">
         ${items
@@ -328,16 +329,22 @@ function renderHwDrawer(det) {
   const wasm = c.wasm || {};
   const codecs = c.codecs || {};
 
+  const hwLabel = chipKindLabel({
+    id: det.resolution?.soc_id,
+    vendor: det.resolution?.soc_vendor,
+    method: det.resolution?.method,
+  });
+
   return `
     <div class="hw-drawer">
       <div class="hw-group">
         <div class="hw-group-title">CPU / WASM / Crypto</div>
-        <div class="hw-kv"><span>Real SoC</span><span class="mono">${escapeHtml(det.resolution.soc_id)}</span></div>
+        <div class="hw-kv"><span>${hwLabel === "GPU" ? "GPU" : hwLabel === "CPU" ? "CPU" : "Real SoC"}</span><span class="mono">${escapeHtml(det.resolution.soc_id)}</span></div>
         <div class="hw-kv"><span>Detect Method</span><span class="mono" style="font-size:11px;text-align:right">${escapeHtml(det.resolution.method || "—")}</span></div>
         <div class="hw-kv"><span>Logical Threads</span><span class="num">${det.hardware.cpu_cores}</span></div>
         <div class="hw-kv"><span>RAM / Page Size</span><span class="num">${(det.hardware.ram_mb / 1024).toFixed(0)} GiB · ${det.os.page_size_bytes === 16384 ? "16K" : "4K"}</span></div>
         <div class="hw-kv"><span>WASM SIMD / Threads</span><span>${wasm.simd ? "SIMD ✓" : "No SIMD"} · ${wasm.threads ? "SAB ✓" : "No SAB"}</span></div>
-        <div class="hw-kv"><span>WebCrypto HW</span><span>${c.webCrypto ? "AES-GCM / SHA ✓" : "Unavailable"}</span></div>
+        <div class="hw-kv"><span>WebCrypto</span><span>${c.webCrypto ? "AES-GCM / SHA ✓" : "Unavailable"}</span></div>
         <div class="hw-kv"><span>Storage Quota</span><span class="num">${c.storageQuotaGB ? `${c.storageQuotaGB} GB` : "—"}</span></div>
       </div>
 
@@ -366,6 +373,180 @@ function renderHwDrawer(det) {
   `;
 }
 
+const SCOPES = [
+  { id: "unixnu", zh: "UniXNU", en: "UniXNU" },
+  { id: "desktop", zh: "桌面端", en: "Desktop" },
+  { id: "all", zh: "总榜", en: "All" },
+];
+
+function scopeLabel(scopeId) {
+  const s = SCOPES.find((x) => x.id === scopeId) || SCOPES[0];
+  return state.lang === "zh" ? s.zh : s.en;
+}
+
+function renderAaChartContent() {
+  const data = state.boardData;
+  const tabMeta = MODES.find((m) => m.id === state.boardCategory) || MODES[0];
+  const metricKey = tabMeta.id;
+  const items = data?.items || [];
+  const top = items[0] || null;
+  const topScore = top?.scores?.[metricKey] ?? null;
+  const vals = items
+    .map((it) => it.scores?.[metricKey])
+    .filter((v) => typeof v === "number" && Number.isFinite(v))
+    .sort((a, b) => a - b);
+  const median = vals.length
+    ? (vals.length % 2 ? vals[(vals.length - 1) >> 1] : Math.round((vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2))
+    : null;
+  const maxVal = (data?.max_scores && data.max_scores[metricKey]) || topScore || 1;
+  const chartHtml = items.length
+    ? renderIndexBarChart(items, metricKey, maxVal)
+    : `<div class="aa-chart-empty">${state.lang === "zh" ? "暂无数据" : "No runs yet"}</div>`;
+  const kpiLine = items.length
+    ? `${state.lang === "zh" ? "最高" : "Top"} <strong class="num">${fmtNum(topScore)}</strong><span class="meta-sep">·</span>${state.lang === "zh" ? "中位" : "Median"} <strong class="num">${fmtNum(median)}</strong><span class="meta-sep">·</span><span class="num">${data?.total || 0}</span> ${state.lang === "zh" ? "条" : "runs"}`
+    : `<span class="num">0</span> ${state.lang === "zh" ? "条记录" : "runs"}`;
+
+  return { kpiLine, chartHtml };
+}
+
+function updateAaChart() {
+  const kpiEl = appEl.querySelector("#aa-chart-kpis");
+  const titleEl = appEl.querySelector("#aa-chart-title-text");
+  const bodyEl = appEl.querySelector("#aa-chart-slot");
+  if (!bodyEl) return;
+  const { kpiLine, chartHtml } = renderAaChartContent();
+  if (titleEl) titleEl.textContent = scopeLabel(state.boardScope);
+  if (kpiEl) kpiEl.innerHTML = kpiLine;
+  bodyEl.innerHTML = chartHtml;
+  bodyEl.querySelectorAll("[data-open-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => openRunModal(btn.dataset.openModal));
+  });
+}
+
+function renderSnapshotCard() {
+  const data = state.boardData;
+  const tabMeta = MODES.find((m) => m.id === state.boardCategory) || MODES[0];
+  const metricKey = tabMeta.id;
+  const items = data?.items || [];
+  const top = items[0] || null;
+  const topScore = top?.scores?.[metricKey] ?? null;
+  const totalCount = data?.total ?? 0;
+  const verifiedCount = data?.verified_total ?? 0;
+  const vals = items
+    .map((it) => it.scores?.[metricKey])
+    .filter((v) => typeof v === "number" && Number.isFinite(v))
+    .sort((a, b) => a - b);
+  const median = vals.length
+    ? (vals.length % 2 ? vals[(vals.length - 1) >> 1] : Math.round((vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2))
+    : null;
+  const top5 = items.slice(0, 5);
+  const maxVal = Math.max(1, (data?.max_scores && data.max_scores[metricKey]) || topScore || 1);
+
+  return `
+    <aside class="snapshot-card" id="snapshot-card" aria-label="Leaderboard snapshot">
+      <div class="snapshot-head">
+        <span class="snapshot-title">${escapeHtml(scopeLabel(state.boardScope))}</span>
+        <span class="snapshot-tag">${escapeHtml(L(tabMeta.key))}</span>
+      </div>
+      <div class="snapshot-kpis">
+        <div class="kpi-tile">
+          <div class="kpi-label">${state.lang === "zh" ? "最高分" : "Top score"}</div>
+          <div class="kpi-val num">${topScore !== null ? fmtNum(topScore) : "—"}</div>
+          <div class="kpi-sub">${top ? escapeHtml(top.soc?.id || localizedDevice(top.device)) : (state.lang === "zh" ? "暂无" : "None")}</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-label">${state.lang === "zh" ? "已收录" : "Entries"}</div>
+          <div class="kpi-val num">${fmtNum(totalCount)}</div>
+          <div class="kpi-sub">${state.lang === "zh" ? `核验 ${verifiedCount}` : `${verifiedCount} verified`}</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-label">${state.lang === "zh" ? "中位数" : "Median"}</div>
+          <div class="kpi-val num">${median !== null ? fmtNum(median) : "—"}</div>
+          <div class="kpi-sub">${escapeHtml(data?.current_version || BENCH_VERSION)}</div>
+        </div>
+      </div>
+      ${
+        top5.length
+          ? `<div class="snapshot-bars">
+               ${top5
+                 .map((it) => {
+                   const sc = it.scores?.[metricKey] || 0;
+                   const pct = Math.max(6, Math.min(100, Math.round((sc / maxVal) * 100)));
+                   const name = it.author?.board_repo
+                     ? it.author.board_repo.split("/").pop()
+                     : (it.soc?.id && it.soc.id !== "UNKNOWN" ? it.soc.id : localizedDevice(it.device));
+                   return `
+                     <div class="mini-bar-row" data-open-modal="${escapeHtml(it.id)}" title="${escapeHtml(localizedDevice(it.device))}">
+                       <span class="mini-bar-name">${escapeHtml(name)}</span>
+                       <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%"></div></div>
+                       <span class="mini-bar-score num">${fmtNum(sc)}</span>
+                     </div>`;
+                 })
+                 .join("")}
+             </div>`
+          : `<div class="snapshot-empty">${state.lang === "zh" ? "暂无榜单数据" : "No runs in this board yet"}</div>`
+      }
+    </aside>
+  `;
+}
+
+function renderDetectDrawers() {
+  if (!state.detected) return "";
+  const { os, resolution } = state.detected;
+  const isTerminalVerified = state.probe.status === "verified";
+  const safariMaskTip = !isTerminalVerified && resolution.soc_id === "UNKNOWN" && resolution.method === "Safari Masked GPU"
+    ? `<div class="detect-tip" style="max-width:none;text-align:left">
+         ${
+           state.lang === "zh"
+             ? `Safari 屏蔽了 GPU 型号（仅返回 <code>Apple GPU</code>），可通过终端核验读取真实 SoC。`
+             : `Safari masks WebGL to <code>Apple GPU</code>. Verify via terminal to read the real SoC.`
+         }
+       </div>`
+    : "";
+  const ioregCmd = `ioreg -rd1 -c IOPlatformExpertDevice | grep -E '"(compatible|model)"'`;
+  const hwDrawer = state.showHwDrawer ? renderHwDrawer(state.detected) : "";
+  const ovDrawer = state.showOverride && !isTerminalVerified
+    ? `
+      <div class="override-panel" style="max-width:none">
+        <div>
+          <label class="field-label">SoC</label>
+          <input id="ov-soc" class="input" list="soc-datalist" style="width:100%" placeholder="SM8850P / SM8550 / MT6991…" value="${escapeHtml(state.overrides.claimed_soc || (resolution.soc_id !== "UNKNOWN" ? resolution.soc_id : ""))}" />
+          <datalist id="soc-datalist">
+            ${state.knownSocs.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name_zh || s.name)}</option>`).join("")}
+          </datalist>
+        </div>
+        <div>
+          <label class="field-label">${state.lang === "zh" ? "机型名称" : "Device Name"}</label>
+          <input id="ov-device" class="input" style="width:100%" placeholder="Lenovo Y700 Gen 5 / Xiaomi Pad 6S Pro…" value="${escapeHtml(state.overrides.claimed_device)}" />
+        </div>
+        <div>
+          <label class="field-label">${state.lang === "zh" ? "运行系统" : "OS"}</label>
+          <select id="ov-os" class="select" style="width:100%">
+            <option value="">${state.lang === "zh" ? "自动检测" : "Auto"} (${escapeHtml(os.family)})</option>
+            <option value="macOS" ${state.overrides.os_family === "macOS" ? "selected" : ""}>macOS</option>
+            <option value="iPadOS" ${state.overrides.os_family === "iPadOS" ? "selected" : ""}>iPadOS</option>
+            <option value="iOS" ${state.overrides.os_family === "iOS" ? "selected" : ""}>iOS</option>
+            <option value="Android" ${state.overrides.os_family === "Android" ? "selected" : ""}>Android</option>
+            <option value="HarmonyOS" ${state.overrides.os_family === "HarmonyOS" ? "selected" : ""}>${state.lang === "zh" ? "鸿蒙" : "HarmonyOS"}</option>
+            <option value="Windows" ${state.overrides.os_family === "Windows" ? "selected" : ""}>Windows</option>
+            <option value="Linux" ${state.overrides.os_family === "Linux" ? "selected" : ""}>Linux</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
+        <div class="override-ioreg">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <label class="field-label" style="margin:0">${state.lang === "zh" ? "IODeviceTree 输出" : "IODeviceTree Output"}</label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-ioreg">${state.lang === "zh" ? "复制" : "Copy"}</button>
+          </div>
+          <code class="ioreg-cmd">${escapeHtml(ioregCmd)}</code>
+          <textarea id="ov-ioreg" class="input mono" rows="2" style="width:100%;height:auto;padding:8px 10px;margin-top:6px;font-size:11.5px;resize:vertical" placeholder='e.g. "compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">'>${escapeHtml(state.overrides.ioreg_text || "")}</textarea>
+        </div>
+      </div>
+    `
+    : "";
+  return `${safariMaskTip}${hwDrawer}${ovDrawer}`;
+}
+
 function renderDetectBar() {
   if (!state.detected) {
     return `
@@ -385,7 +566,7 @@ function renderDetectBar() {
     : (state.lang === "zh" ? "未识别 SoC" : "Unknown SoC");
 
   const srcBadge = isTerminalVerified
-    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验" : "✓ Terminal Verified"}</span>`
+    ? `<span class="badge badge-verified">${state.lang === "zh" ? "已核验" : "Verified"}</span>`
     : source === "iodt_probe"
       ? `<span class="badge badge-verified">${L("iodtBadge")}</span>`
       : source === "repo_link"
@@ -398,75 +579,35 @@ function renderDetectBar() {
     ? `<div class="detect-tip">
          ${
            state.lang === "zh"
-             ? `Safari/WebKit 隐私屏蔽了真实 GPU 型号（仅返回 <code>Apple GPU</code>）：请使用下方 <strong>「终端真机硬件核验」</strong> 读取真实 <code>IODeviceTree</code> SoC 公平上榜。`
-             : `Safari/WebKit masks WebGL to <code>Apple GPU</code>: use <strong>Terminal Hardware Verification</strong> below to read exact <code>IODeviceTree</code> SoC.`
+             ? `Safari 屏蔽了 GPU 型号（仅返回 <code>Apple GPU</code>），可通过终端核验读取真实 SoC。`
+             : `Safari masks WebGL to <code>Apple GPU</code>. Verify via terminal to read the real SoC.`
          }
        </div>`
     : "";
 
   const ioregCmd = `ioreg -rd1 -c IOPlatformExpertDevice | grep -E '"(compatible|model)"'`;
 
+  const shortSoc = resolution.soc_id !== "UNKNOWN" ? resolution.soc_id : "";
+  const shortOs = os.family ? `${os.family}${os.version ? ` ${os.version}` : ""}` : "";
+  const summaryParts = [
+    shortSoc,
+    shortOs,
+    `${hardware.cpu_cores}T · ${(hardware.ram_mb / 1024).toFixed(0)}G`,
+    `${disp.refreshHz || 60}Hz`,
+  ].filter(Boolean);
+
   return `
     <div class="detect-bar">
       <div class="detect-info">
         <span class="pulse-dot"></span>
-        ${srcBadge}
-        <span class="badge badge-soc">${escapeHtml(socLabel)}</span>
-        ${platformBadgeHtml(resolution, os, hardware, state.lang)}
-        ${osBadgeHtml(os, state.lang)}
-        <span class="badge badge-muted num">${hardware.cpu_cores}T · ${(hardware.ram_mb / 1024).toFixed(0)}G</span>
-        <span class="badge badge-muted num">${disp.refreshHz || 60}Hz · ${escapeHtml(disp.colorGamut || "sRGB")}</span>
-        ${capabilities?.webgpu?.supported ? `<span class="badge badge-verified">WebGPU</span>` : ""}
-        ${hardware.gpu_name ? `<span class="detect-gpu" title="${escapeHtml(hardware.gpu_name)}">${escapeHtml(hardware.gpu_name)}</span>` : ""}
+        ${isTerminalVerified ? `<span class="badge badge-verified">${state.lang === "zh" ? "已核验" : "Verified"}</span>` : ""}
+        <span class="detect-summary">${escapeHtml(summaryParts.join(" · "))}</span>
       </div>
-      <div style="display:flex;gap:6px">
+      <div class="detect-actions">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-hw">${L("hwDetailBtn")} ${state.showHwDrawer ? "▲" : "▼"}</button>
         ${isTerminalVerified ? "" : `<button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>`}
       </div>
     </div>
-    ${safariMaskTip}
-    ${state.showHwDrawer ? renderHwDrawer(state.detected) : ""}
-    ${
-      state.showOverride && !isTerminalVerified
-        ? `
-          <div class="override-panel">
-            <div>
-              <label class="field-label">SoC</label>
-              <input id="ov-soc" class="input" list="soc-datalist" style="width:100%" placeholder="SM8850P / SM8550 / MT6991…" value="${escapeHtml(state.overrides.claimed_soc || (resolution.soc_id !== "UNKNOWN" ? resolution.soc_id : ""))}" />
-              <datalist id="soc-datalist">
-                ${state.knownSocs.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name_zh || s.name)}</option>`).join("")}
-              </datalist>
-            </div>
-            <div>
-              <label class="field-label">${state.lang === "zh" ? "机型名称" : "Device Name"}</label>
-              <input id="ov-device" class="input" style="width:100%" placeholder="Lenovo Y700 Gen 5 / Xiaomi Pad 6S Pro…" value="${escapeHtml(state.overrides.claimed_device)}" />
-            </div>
-            <div>
-              <label class="field-label">${state.lang === "zh" ? "运行系统" : "OS"}</label>
-              <select id="ov-os" class="select" style="width:100%">
-                <option value="">${state.lang === "zh" ? "自动检测" : "Auto"} (${escapeHtml(os.family)})</option>
-                <option value="macOS" ${state.overrides.os_family === "macOS" ? "selected" : ""}>macOS</option>
-                <option value="iPadOS" ${state.overrides.os_family === "iPadOS" ? "selected" : ""}>iPadOS</option>
-                <option value="iOS" ${state.overrides.os_family === "iOS" ? "selected" : ""}>iOS</option>
-                <option value="Android" ${state.overrides.os_family === "Android" ? "selected" : ""}>Android</option>
-                <option value="HarmonyOS" ${state.overrides.os_family === "HarmonyOS" ? "selected" : ""}>${state.lang === "zh" ? "鸿蒙 HarmonyOS" : "HarmonyOS"}</option>
-                <option value="Windows" ${state.overrides.os_family === "Windows" ? "selected" : ""}>Windows</option>
-                <option value="Linux" ${state.overrides.os_family === "Linux" ? "selected" : ""}>Linux</option>
-              </select>
-            </div>
-            <button type="button" class="btn btn-primary" id="btn-apply-override">${L("saveDevice")}</button>
-            <div class="override-ioreg">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-                <label class="field-label" style="margin:0">${state.lang === "zh" ? "UniXNU 真机 IODeviceTree 精确识别（macOS 终端复制执行并粘贴输出）" : "Exact UniXNU IODeviceTree Probe (run in macOS Terminal & paste output)"}</label>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-ioreg">${state.lang === "zh" ? "复制命令" : "Copy cmd"}</button>
-              </div>
-              <code class="ioreg-cmd">${escapeHtml(ioregCmd)}</code>
-              <textarea id="ov-ioreg" class="input mono" rows="2" style="width:100%;height:auto;padding:8px 10px;margin-top:6px;font-size:11.5px;resize:vertical" placeholder='e.g. "compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">'>${escapeHtml(state.overrides.ioreg_text || "")}</textarea>
-            </div>
-          </div>
-        `
-        : ""
-    }
   `;
 }
 
@@ -476,7 +617,7 @@ function renderWaveStripHtml(waves, stabilityPct, balancePct) {
   return `
     <div class="wave-strip">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <span class="field-label" style="margin:0">${state.lang === "zh" ? "5 波全核持续调度与稳态曲线（12.5s）" : "5-Wave Sustained Scheduler & Thermal Curve (12.5s)"}</span>
+        <span class="field-label" style="margin:0">${state.lang === "zh" ? "稳态曲线（5 波）" : "Stability Curve (5 Waves)"}</span>
         <span class="mono" style="font-size:11.5px;color:var(--text-secondary)">
           ${stabilityPct ? `${state.lang === "zh" ? "稳态保持" : "Stability"} <strong>${stabilityPct}%</strong>` : ""}
           ${balancePct ? ` · ${state.lang === "zh" ? "核间均衡" : "Sched Balance"} <strong>${balancePct}%</strong>` : ""}
@@ -533,8 +674,8 @@ function renderStudioBody() {
               </div>
             </div>
             <div class="run-step-meta">
-              <span id="live-stage-kicker" class="run-step-kicker">${state.lang === "zh" ? "正在执行深度调度压测" : "Running Sustained Benchmark"}</span>
-              <span id="live-step-title" class="run-step-title">${state.lang === "zh" ? "正在初始化测试线程…" : "Initializing benchmark workloads…"}</span>
+              <span id="live-stage-kicker" class="run-step-kicker">${state.lang === "zh" ? "运行中" : "Running"}</span>
+              <span id="live-step-title" class="run-step-title">${state.lang === "zh" ? "正在初始化…" : "Initializing…"}</span>
             </div>
           </div>
           <div class="run-header-right">
@@ -570,7 +711,7 @@ function renderStudioBody() {
             <canvas id="live-gpu-canvas" width="640" height="400"></canvas>
           </div>
           <div id="live-feed" class="live-feed">
-            <div style="color:var(--text-muted);font-size:12px;padding:12px 2px">${state.lang === "zh" ? "等待首项子测试完成（每项持续 3–4 秒以检验调度与稳态）…" : "Waiting for first sustained subtest result (3–4s per stage)…"}</div>
+            <div style="color:var(--text-muted);font-size:12px;padding:12px 2px">${state.lang === "zh" ? "等待结果…" : "Waiting…"}</div>
           </div>
         </div>
       </div>
@@ -617,7 +758,7 @@ function renderStudioBody() {
     return `
       <div class="result-stage">
         <div class="result-hero-score">
-          <span class="result-hero-label">${L(primaryMode.key)} · ${escapeHtml(BENCH_VERSION)} · ${subEntries.length} ${state.lang === "zh" ? "项实测完成" : "Subtests Completed"}${adapt ? ` · ${state.lang === "zh" ? "适配度" : "Adaptation"} ${adapt.score}%` : ""}</span>
+          <span class="result-hero-label">${L(primaryMode.key)} · ${escapeHtml(BENCH_VERSION)} · ${subEntries.length} ${state.lang === "zh" ? "项" : "tests"}${adapt ? ` · ${state.lang === "zh" ? "适配" : "Adapt"} ${adapt.score}%` : ""}</span>
           <span id="result-hero-num" class="result-hero-num num" data-target-val="${primaryVal || 0}">${fmtNum(primaryVal)}</span>
         </div>
 
@@ -664,8 +805,8 @@ function renderStudioBody() {
           }
           ${
             state.probe.status === "verified"
-              ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 真机硬件已核验 · 进入正式榜" : "✓ Verified Hardware · Official Board"}</span>`
-              : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验 · 仅进入未核验区" : "Unverified · Unverified Tier"}</span>`
+              ? `<span class="badge badge-verified">${state.lang === "zh" ? "已核验" : "Verified"}</span>`
+              : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
           }
           ${(() => {
             const repos = state.auth.user?.unixnu_repos || [];
@@ -702,39 +843,8 @@ function renderStudioBody() {
   const activeRepo = userRepos.find((r) => r.repo === state.selectedBoardRepo) || userRepos[0] || null;
 
   return `
-    ${
-      state.pendingDeviceCode
-        ? `
-          <div class="probe-card probe-listening" style="margin-bottom:18px">
-            <div class="probe-head">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span class="pulse-dot listening"></span>
-                <strong style="font-size:13.5px">${state.lang === "zh" ? "无头服务器 / CLI 设备登录授权" : "Headless Server / CLI Device Authorization"}</strong>
-                <span class="badge badge-soc mono">${escapeHtml(state.pendingDeviceCode)}</span>
-              </div>
-              <div style="display:flex;gap:6px">
-                ${
-                  state.deviceAuthDone
-                    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 已授权，服务器正在自动开跑" : "✓ Authorized"}</span>`
-                    : state.auth.authenticated
-                      ? `<button type="button" class="btn btn-primary btn-sm" id="btn-approve-device">${state.lang === "zh" ? `以 @${state.auth.user?.login} 身份授权登录` : `Authorize as @${state.auth.user?.login}`}</button>`
-                      : `<button type="button" class="btn btn-primary btn-sm" id="btn-gh-login-device">${L("ghLoginBtn")}</button>`
-                }
-              </div>
-            </div>
-            <div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">
-              ${
-                state.lang === "zh"
-                  ? "确认授权后，远端服务器将使用你的 GitHub 身份执行真实跑分并提交已核验真机成绩。"
-                  : "Approving grants your remote headless server a session to run & submit verified hardware benchmarks under your GitHub account."
-              }
-            </div>
-          </div>
-        `
-        : ""
-    }
+    ${renderDeviceAuthBanner()}
     <h1 class="studio-title">${L("title")}</h1>
-    <p class="studio-sub">${L("sub")}</p>
 
     ${
       state.auth.authenticated && state.auth.user
@@ -756,7 +866,7 @@ function renderStudioBody() {
                    </select>`
                 : activeRepo
                   ? `<a href="${escapeHtml(activeRepo.url)}" target="_blank" rel="noopener" class="repo-pill">${escapeHtml(activeRepo.repo_name)} · ${escapeHtml(activeRepo.board)}</a>`
-                  : `<span class="badge badge-muted">${state.lang === "zh" ? "未发现 UniXNU-xxxx 仓库（仅展示检测硬件）" : "No UniXNU-xxxx repo found"}</span>`
+                  : `<span class="badge badge-muted">${state.lang === "zh" ? "无关联仓库" : "No repo linked"}</span>`
             }
           </div>`
         : ""
@@ -784,30 +894,30 @@ function renderStudioBody() {
           ? state.probe.status === "verified"
             ? `
               <button type="button" class="start-btn" id="btn-start-bench">
-                <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+                <svg viewBox="0 0 20 20" width="17" height="17" fill="currentColor">
                   <path d="M5.5 3.8a1 1 0 0 1 1.52-.85l9.5 6.2a1 1 0 0 1 0 1.7l-9.5 6.2A1 1 0 0 1 5.5 16.2V3.8Z" />
                 </svg>
-                <span>${state.lang === "zh" ? "开始真机核验跑分" : "Start Verified Benchmark"}</span>
+                <span>${L("startBtn")}</span>
               </button>
               <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
             `
             : `
               <button type="button" class="start-btn" id="btn-start-probe-cta">
-                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M4 6l4 4-4 4M10 14h6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 <span>${
                   state.probe.status === "listening"
-                    ? (state.lang === "zh" ? "等待终端执行核验指令中…" : "Waiting for Terminal Probe…")
-                    : (state.lang === "zh" ? "终端真机核验后开始跑分（推荐）" : "Verify Real Hardware via Terminal First")
+                    ? (state.lang === "zh" ? "等待回传…" : "Waiting…")
+                    : (state.lang === "zh" ? "核验硬件" : "Verify hardware")
                 }</span>
               </button>
               <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
               <button type="button" class="unverified-link" id="btn-start-unverified">
                 ${
                   state.lang === "zh"
-                    ? "无终端环境（iOS / iPadOS / Android / 鸿蒙等）直接跑分 → 成绩仅标为「未核验」，不混入已核验真机榜"
-                    : "No Terminal (iOS / iPadOS / Android / HarmonyOS) — Run Unverified (separated from verified board)"
+                    ? "跳过核验，直接测试"
+                    : "Skip verification"
                 }
               </button>
             `
@@ -853,12 +963,12 @@ function renderProbePanel() {
       <div class="probe-card probe-verified">
         <div class="probe-head">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验通过 · 不可篡改" : "✓ Terminal Hardware Verified"}</span>
+            <span class="badge badge-verified">${state.lang === "zh" ? "已核验" : "Verified"}</span>
             ${platformBadgeHtml(res, osI, hwI, state.lang)}
             <strong class="mono" style="font-size:13px">${escapeHtml(res.soc_id || "UNKNOWN")}</strong>
             <span style="font-size:12.5px;color:var(--text-secondary)">${escapeHtml(state.lang === "zh" ? res.device_name_zh || res.device_name : res.device_name || "")}</span>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-reverify-probe">${state.lang === "zh" ? "重新核验" : "Re-verify"}</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reverify-probe">${state.lang === "zh" ? "重验" : "Re-verify"}</button>
         </div>
         <div class="probe-meta mono">
           <span>${escapeHtml(osI.family || "")} ${escapeHtml(osI.version || "")}${hwI.arch ? ` · ${escapeHtml(hwI.arch)}` : ""}</span>
@@ -877,14 +987,14 @@ function renderProbePanel() {
         <div class="probe-head">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="pulse-dot listening"></span>
-            <strong style="font-size:13px">${state.lang === "zh" ? "正在监听终端回传真机硬件信息…" : "Listening for terminal hardware probe…"}</strong>
+            <strong style="font-size:13px">${state.lang === "zh" ? "等待终端回传" : "Waiting for probe"}</strong>
             <div class="os-pills" style="margin-left:4px">
-              <button type="button" class="os-pill ${!usePs1 ? "active" : ""}" data-probe-shell="sh" style="height:24px;padding:0 9px;font-size:11px">macOS / Linux / Android</button>
-              <button type="button" class="os-pill ${usePs1 ? "active" : ""}" data-probe-shell="ps1" style="height:24px;padding:0 9px;font-size:11px">Windows PowerShell</button>
+              <button type="button" class="os-pill ${!usePs1 ? "active" : ""}" data-probe-shell="sh" style="height:24px;padding:0 9px;font-size:11px">Shell</button>
+              <button type="button" class="os-pill ${usePs1 ? "active" : ""}" data-probe-shell="ps1" style="height:24px;padding:0 9px;font-size:11px">PowerShell</button>
             </div>
           </div>
           <div style="display:flex;gap:6px">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-probe-cmd">${state.lang === "zh" ? "复制指令" : "Copy Command"}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-probe-cmd">${state.lang === "zh" ? "复制" : "Copy"}</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-probe">${state.lang === "zh" ? "取消" : "Cancel"}</button>
           </div>
         </div>
@@ -893,11 +1003,11 @@ function renderProbePanel() {
           ${
             usePs1
               ? (state.lang === "zh"
-                  ? "在 Windows PowerShell（支持 x64 与 WoA ARM64）粘贴回车即可，开源脚本自动读取真实 CPU/显卡/内存，完成后自动亮绿灯解锁跑分。"
-                  : "Paste and run in Windows PowerShell (supports x64 & Windows on ARM64). This page auto-unlocks upon completion.")
+                  ? "在 Windows PowerShell 中运行，完成后自动解锁。"
+                  : "Run in Windows PowerShell to verify.")
               : (state.lang === "zh"
-                  ? "在 macOS（UniXNU / 白苹果 / 黑苹果）、Linux、Android Termux 或鸿蒙 Shell 粘贴执行，完成后自动亮绿灯解锁跑分。"
-                  : "Paste and run in macOS (UniXNU / Apple / Hackintosh), Linux, Android Termux, or HarmonyOS shell (~0.4s).")
+                  ? "在 macOS / Linux / Termux 终端中运行，完成后自动解锁。"
+                  : "Run in macOS, Linux, or Termux to verify.")
           }
         </div>
       </div>
@@ -1019,17 +1129,95 @@ function updateLiveProgressUI(prog) {
   }
 }
 
+function renderRowPlatformChip(soc, os, device) {
+  const pt = (soc && soc.platform_type) || "";
+  const arch = String((device && device.arch) || "").toLowerCase();
+  const isArm = arch.includes("arm") || arch.includes("aarch");
+  const isX64 = arch.includes("x86") || arch.includes("amd64") || arch === "x64";
+  if (pt === "unixnu" || soc?.is_unixnu) return `<span class="meta-chip is-unixnu">UniXNU</span>`;
+  if (pt === "hackintosh") return `<span class="meta-chip is-hack">${state.lang === "zh" ? "黑苹果" : "Hackintosh"}</span>`;
+  if (pt === "woa" || (os?.family === "Windows" && isArm)) return `<span class="meta-chip is-woa mono">WoA</span>`;
+  if (pt === "apple_stock") return `<span class="meta-chip is-neutral">Apple</span>`;
+  if (pt === "windows_x64" || isX64) return `<span class="meta-chip is-neutral mono">x64</span>`;
+  if (isArm && os?.family === "Linux") return `<span class="meta-chip is-neutral mono">ARM64</span>`;
+  return "";
+}
+
+function renderRowMetaLine(item, currentVersion) {
+  const parts = [];
+  const platChip = renderRowPlatformChip(item.soc, item.os, item.device);
+  if (platChip) parts.push(platChip);
+
+  const kind = chipKindLabel(item.soc);
+  const hwPrefix = kind === "GPU" ? "GPU " : "#";
+  parts.push(`<span class="meta-hw" title="${escapeHtml(item.soc?.method || "")}"><span class="meta-hw-hash">${hwPrefix}</span>${escapeHtml(item.soc?.id || "UNKNOWN")}</span>`);
+
+  const osFam = item.os?.family === "HarmonyOS" && state.lang === "zh" ? "鸿蒙" : (item.os?.family || "");
+  const osVer = item.os?.version ? ` ${item.os.version}` : "";
+  const pageTag = ["macOS", "iPadOS", "iOS"].includes(item.os?.family) ? ` · ${item.os.page_size_bytes === 16384 ? "16K" : "4K"}` : "";
+  if (osFam) parts.push(`<span>${escapeHtml(osFam + osVer + pageTag)}</span>`);
+
+  const gpuCount = Number(item.device?.gpu_count || 1);
+  const vramGb = Number(item.device?.vram_gb || 0);
+  if (gpuCount > 1) {
+    parts.push(`<span class="meta-chip is-neutral mono">${gpuCount}× GPU${vramGb > 0 ? ` · ${vramGb}G` : ""}</span>`);
+  } else if (vramGb >= 24) {
+    parts.push(`<span class="mono">${vramGb}G VRAM</span>`);
+  }
+
+  const gb = item.device?.gpu_backend || "None";
+  if (gb && gb !== "None") {
+    const dotCls = ["NativeMetal", "CUDA", "MultiGPU-CUDA"].includes(gb)
+      ? "is-ok"
+      : gb === "VulkanCompat"
+        ? "is-warn"
+        : gb === "Software"
+          ? "is-danger"
+          : "";
+    parts.push(`<span class="meta-dot-item"><span class="meta-dot ${dotCls}"></span><span>${escapeHtml(gb)}</span></span>`);
+  } else {
+    parts.push(`<span class="meta-dot-item"><span class="meta-dot is-danger"></span><span>No GPU</span></span>`);
+  }
+
+  if (item.adaptation) {
+    if (item.scores?.has_gpu === false || item.adaptation.checks?.metal === "missing") {
+      parts.push(`<span class="meta-adapt is-danger">${state.lang === "zh" ? "无 Metal" : "No Metal"} · ${item.adaptation.score}%</span>`);
+    } else if (item.adaptation.score < 92) {
+      parts.push(`<span class="meta-adapt is-warn">${item.adaptation.score}%</span>`);
+    } else {
+      parts.push(`<span class="meta-adapt">${item.adaptation.score}%</span>`);
+    }
+  }
+
+  const bv = item.bench_version || (item.client_version ? `v${String(item.client_version).replace(/^(?:web-|native-|cli-|v)/i, "")}` : "v1.0");
+  const isLegacy = bv !== currentVersion;
+  parts.push(`<span class="meta-ver ${isLegacy ? "is-old" : ""}" title="${escapeHtml(item.client_version || bv)}">[${escapeHtml(bv)}]</span>`);
+
+  return parts.join(`<span class="meta-sep">·</span>`);
+}
+
 function renderLeaderboardRows() {
   const data = state.boardData;
   if (!data) return `<div class="empty-state">Loading…</div>`;
   const items = data.items || [];
   if (!items.length) {
-    const extraHint = state.boardVerifiedOnly && (data.unverified_total || 0) > 0
-      ? `<div style="margin-top:8px"><button type="button" class="btn btn-sm" id="btn-show-unverified-board">${
-          state.lang === "zh"
-            ? `另有 ${data.unverified_total} 条未核验记录，点击切换查看`
-            : `View ${data.unverified_total} unverified run(s)`
-        }</button></div>`
+    const hints = [];
+    if (state.boardVerifiedOnly && (data.unverified_total || 0) > 0) {
+      hints.push(`<button type="button" class="btn btn-sm" id="btn-show-unverified-board">${
+        state.lang === "zh"
+          ? `查看 ${data.unverified_total} 条未核验`
+          : `Show ${data.unverified_total} unverified`
+      }</button>`);
+    }
+    if (state.boardScope !== "all" && (data.scope_totals?.all || 0) > 0) {
+      hints.push(`<button type="button" class="btn btn-sm" id="btn-show-all-scope">${
+        state.lang === "zh"
+          ? `查看总榜 (${data.scope_totals.all})`
+          : `View all (${data.scope_totals.all})`
+      }</button>`);
+    }
+    const extraHint = hints.length
+      ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${hints.join("")}</div>`
       : "";
     return `
       <div class="empty-hero">
@@ -1076,36 +1264,25 @@ function renderLeaderboardRows() {
               <tr data-open-modal="${escapeHtml(item.id)}" class="${hl}">
                 <td><span class="rank-pill num ${rankCls}">${item.rank}</span></td>
                 <td>
-                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:5px">
+                  <div class="device-head">
                     ${
-                      item.author?.login
-                        ? `<a href="${escapeHtml(item.author.profile_url || `https://github.com/${item.author.login}`)}" target="_blank" rel="noopener" class="author-chip" onclick="event.stopPropagation()">
-                             ${item.author.avatar_url ? `<img src="${escapeHtml(item.author.avatar_url)}" alt="" />` : ""}
-                             <span>@${escapeHtml(item.author.login)}</span>
-                           </a>`
-                        : ""
+                      item.verified_hw
+                        ? `<span class="verify-mark is-ok" title="${escapeHtml(state.lang === "zh" ? "已核验" : "Verified")}"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3 3 6.6-6.8"/></svg></span>`
+                        : `<span class="verify-mark is-unverified" title="${escapeHtml(state.lang === "zh" ? "未核验" : "Unverified")}">○</span>`
                     }
                     ${
                       item.author?.board_repo
-                        ? `<a href="${escapeHtml(item.author.board_repo_url || `https://github.com/${item.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-pill" onclick="event.stopPropagation()" title="${escapeHtml(item.author.board_repo)}">
-                             ${escapeHtml(item.author.board_repo.split("/").pop())} · ${escapeHtml(item.author.adapted_board || item.device.board)}
-                           </a>`
-                        : `<span class="device-title" style="margin:0">${escapeHtml(localizedDevice(item.device))}</span>`
+                        ? `<a href="${escapeHtml(item.author.board_repo_url || `https://github.com/${item.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-inline" onclick="event.stopPropagation()" title="${escapeHtml(item.author.board_repo)}">${escapeHtml(item.author.board_repo.split("/").pop())} <span style="color:var(--text-muted)">/</span> ${escapeHtml(item.author.adapted_board || item.device.board)}</a>`
+                        : `<span class="device-title">${escapeHtml(localizedDevice(item.device))}</span>`
+                    }
+                    ${
+                      item.author?.login
+                        ? `<a href="${escapeHtml(item.author.profile_url || `https://github.com/${item.author.login}`)}" target="_blank" rel="noopener" class="author-inline" onclick="event.stopPropagation()">${item.author.avatar_url ? `<img src="${escapeHtml(item.author.avatar_url)}" alt="" />` : ""}<span>@${escapeHtml(item.author.login)}</span></a>`
+                        : ""
                     }
                   </div>
-                  <div class="device-tags">
-                    ${
-                      item.verified_hw
-                        ? `<span class="badge badge-verified" title="${escapeHtml(item.probe_source || "")}">${state.lang === "zh" ? "✓ 真机核验" : "✓ Verified"}</span>`
-                        : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
-                    }
-                    ${versionBadgeHtml(item.bench_version, item.client_version, data.current_version || BENCH_VERSION)}
-                    ${platformBadgeHtml(item.soc, item.os, item.device, state.lang)}
-                    <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">${["Intel", "AMD"].includes(item.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(item.soc.id)}</span>
-                    ${osBadgeHtml(item.os, state.lang)}
-                    ${["macOS", "iPadOS", "iOS"].includes(item.os?.family) ? pageBadgeHtml(item.os.page_size_bytes) : ""}
-                    ${gpuBackendBadgeHtml(item.device.gpu_backend, item.device.gpu_count, item.device.vram_gb)}
-                    ${adaptationPillHtml(item.adaptation, item.scores.has_gpu)}
+                  <div class="device-meta">
+                    ${renderRowMetaLine(item, data.current_version || BENCH_VERSION)}
                   </div>
                   ${
                     item.device?.gpu_count > 1 && item.device?.gpu_name
@@ -1182,6 +1359,37 @@ function triggerGithubLogin() {
   window.location.href = "auth/github/login";
 }
 
+function renderDeviceAuthBanner() {
+  if (!state.pendingDeviceCode) return "";
+  return `
+    <div class="probe-card probe-listening" style="margin-bottom:14px">
+      <div class="probe-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pulse-dot listening"></span>
+          <strong style="font-size:13.5px">${state.lang === "zh" ? "无头服务器 / CLI 设备登录授权" : "Headless Server / CLI Device Authorization"}</strong>
+          <span class="badge badge-soc mono">${escapeHtml(state.pendingDeviceCode)}</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          ${
+            state.deviceAuthDone
+              ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 已授权，服务器正在自动开跑" : "✓ Authorized"}</span>`
+              : state.auth.authenticated
+                ? `<button type="button" class="btn btn-primary btn-sm" id="btn-approve-device">${state.lang === "zh" ? `以 @${state.auth.user?.login} 身份授权登录` : `Authorize as @${state.auth.user?.login}`}</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" id="btn-gh-login-device">${L("ghLoginBtn")}</button>`
+          }
+        </div>
+      </div>
+      <div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">
+        ${
+          state.lang === "zh"
+            ? "确认授权后，远端服务器将使用你的 GitHub 身份执行真实跑分并提交已核验真机成绩。"
+            : "Approving grants your remote headless server a session to run & submit verified hardware benchmarks under your GitHub account."
+        }
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const footerEl = document.getElementById("footer-copy");
   if (footerEl) footerEl.textContent = L("footer");
@@ -1189,55 +1397,132 @@ function render() {
   if (langBtn) langBtn.textContent = state.lang === "zh" ? "EN" : "中文";
   renderAuthSlot();
 
+  const isExpanded = state.phase !== "idle";
+  const scopeCounts = state.boardData?.scope_totals || null;
+  const { kpiLine, chartHtml } = renderAaChartContent();
+
   appEl.innerHTML = `
-    <section class="card studio-card">
-      ${renderDetectBar()}
-      <div class="studio-center">
-        ${renderStudioBody()}
-      </div>
+    <section class="studio-card">
+      ${
+        isExpanded
+          ? `<div class="hero-grid is-expanded"><div class="hero-left"><div class="studio-center">${renderStudioBody()}</div></div></div>`
+          : `
+            ${renderDeviceAuthBanner()}
+            <div class="hero-slim">
+              <div class="hero-slim-left">
+                <h1 class="studio-title">${L("title")}</h1>
+                ${renderDetectBar()}
+              </div>
+              <div class="hero-slim-right">
+                <div class="mode-selector" role="radiogroup" aria-label="Benchmark Mode">
+                  ${MODES.map(
+                    (m) => `
+                      <button type="button" class="mode-btn ${state.selectedMode === m.id ? "active" : ""}" data-select-mode="${m.id}" style="--mode-accent:${m.accent}">
+                        <span class="mode-dot"></span>
+                        <span>${L(m.key)}</span>
+                      </button>`
+                  ).join("")}
+                </div>
+                ${
+                  state.auth.authenticated
+                    ? state.probe.status === "verified"
+                      ? `<button type="button" class="start-btn" id="btn-start-bench">
+                           <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor"><path d="M5.5 3.8a1 1 0 0 1 1.52-.85l9.5 6.2a1 1 0 0 1 0 1.7l-9.5 6.2A1 1 0 0 1 5.5 16.2V3.8Z"/></svg>
+                           <span>${L("startBtn")}</span>
+                         </button>`
+                      : `<button type="button" class="start-btn" id="btn-start-probe-cta">
+                           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4-4 4M10 14h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                           <span>${state.probe.status === "listening" ? (state.lang === "zh" ? "等待回传…" : "Waiting…") : (state.lang === "zh" ? "核验硬件" : "Verify")}</span>
+                         </button>`
+                    : `<button type="button" class="start-btn github-gate" id="btn-gh-login-start">
+                         <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+                         <span>${L("ghLoginStart")}</span>
+                       </button>`
+                }
+              </div>
+            </div>
+            ${
+              state.auth.authenticated
+                ? (state.probe.status !== "verified"
+                    ? `<div class="hero-slim-hint">
+                         <span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span>
+                         <button type="button" class="unverified-link" id="btn-start-unverified">${state.lang === "zh" ? "跳过核验，直接测试" : "Skip verification"}</button>
+                       </div>
+                       ${renderProbePanel()}`
+                    : `<div class="hero-slim-hint"><span class="start-hint">${escapeHtml(TEXT[state.lang].hintByMode[state.selectedMode] || "")}</span></div>${renderProbePanel()}`)
+                : (!state.auth.oauth_configured
+                    ? `<div class="oauth-notice" style="max-width:none;text-align:left">
+                         ${escapeHtml(L("ghNotConfigured"))} · Callback: <code>${escapeHtml(state.auth.callback_url || `${window.location.origin}/auth/github/callback`)}</code>
+                       </div>`
+                    : "")
+            }
+          `
+      }
+      ${renderDetectDrawers()}
     </section>
 
-    <section class="card">
-      <div class="board-head">
-        <div class="board-tabs" id="board-tabs">
-          ${MODES.map(
-            (m) => `
-              <button type="button" class="board-tab ${state.boardCategory === m.id ? "active" : ""}" data-board-cat="${m.id}" style="--tab-accent:${m.accent}">
-                <span class="mode-dot" style="--mode-accent:${m.accent}"></span>
-                <span>${L(m.key)}</span>
+    <section class="aa-chart-card" aria-label="Benchmark index chart">
+      <div class="aa-chart-head">
+        <div class="aa-chart-heading">
+          <h2 class="aa-chart-title"><span class="aa-square" aria-hidden="true"></span><span id="aa-chart-title-text">${escapeHtml(scopeLabel(state.boardScope))}</span></h2>
+          <span class="aa-chart-kpis" id="aa-chart-kpis">${kpiLine}</span>
+        </div>
+        <div class="scope-tabs" id="board-scope-tabs" role="tablist" aria-label="Leaderboard scope">
+          ${SCOPES.map(
+            (s) => `
+              <button type="button" role="tab" aria-selected="${state.boardScope === s.id}" class="scope-tab ${state.boardScope === s.id ? "active" : ""}" data-board-scope="${s.id}">
+                <span>${state.lang === "zh" ? s.zh : s.en}</span>
+                ${scopeCounts ? `<span class="scope-count num" data-scope-count="${s.id}">${scopeCounts[s.id] ?? 0}</span>` : `<span class="scope-count num" data-scope-count="${s.id}"></span>`}
               </button>`
           ).join("")}
         </div>
+      </div>
 
-        <div class="board-tools">
+      <div class="aa-chart-sub">
+        <div class="metric-tabs" id="board-tabs" role="tablist" aria-label="Sort metric">
+          ${MODES.map(
+            (m) => `
+              <button type="button" role="tab" aria-selected="${state.boardCategory === m.id}" class="metric-tab ${state.boardCategory === m.id ? "active" : ""}" data-board-cat="${m.id}">
+                ${L(m.key)}
+              </button>`
+          ).join("")}
+        </div>
+      </div>
+
+      <div id="aa-chart-slot">${chartHtml}</div>
+    </section>
+
+    <section class="card">
+      <div class="board-head" style="padding:12px 18px">
+        <div class="board-head-top">
           <div class="os-pills">
             <button type="button" class="os-pill ${state.boardVerifiedOnly ? "active" : ""}" data-board-verified="1">
-              ${state.lang === "zh" ? "✓ 已核验真机" : "✓ Verified"}${state.boardData ? ` (${state.boardData.verified_total || 0})` : ""}
+              ${state.lang === "zh" ? "已核验" : "Verified"}${state.boardData ? ` (${state.boardData.verified_total || 0})` : ""}
             </button>
             <button type="button" class="os-pill ${!state.boardVerifiedOnly ? "active" : ""}" data-board-verified="0">
-              ${state.lang === "zh" ? "含未核验" : "All"}${state.boardData ? ` (${(state.boardData.verified_total || 0) + (state.boardData.unverified_total || 0)})` : ""}
+              ${state.lang === "zh" ? "全部" : "All"}${state.boardData ? ` (${(state.boardData.verified_total || 0) + (state.boardData.unverified_total || 0)})` : ""}
             </button>
           </div>
-          <div class="os-pills">
-            ${["all", "macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux"]
-              .map(
-                (os) => `
-                  <button type="button" class="os-pill ${state.boardOs === os ? "active" : ""}" data-board-os="${os}">
-                    ${os === "all" ? L("allOs") : (os === "HarmonyOS" && state.lang === "zh" ? "鸿蒙" : os)}
-                  </button>`
-              )
-              .join("")}
+          <div class="board-right-filters">
+            <input type="search" id="board-search" class="input board-search" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
+            <select id="board-os" class="select" style="height:32px;font-size:12px" aria-label="Operating system">
+              ${["all", "macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux"]
+                .map(
+                  (os) =>
+                    `<option value="${os}" ${state.boardOs === os ? "selected" : ""}>${os === "all" ? (state.lang === "zh" ? "全部系统" : "All OS") : (os === "HarmonyOS" && state.lang === "zh" ? "鸿蒙" : os)}</option>`
+                )
+                .join("")}
+            </select>
+            <select id="board-version" class="select mono" style="height:32px;font-size:12px" aria-label="Benchmark version">
+              <option value="all" ${state.boardVersion === "all" ? "selected" : ""}>${state.lang === "zh" ? "全部版本" : "All Versions"}</option>
+              ${(state.boardData?.available_versions || [BENCH_VERSION])
+                .map(
+                  (v) =>
+                    `<option value="${escapeHtml(v)}" ${state.boardVersion === v ? "selected" : ""}>${escapeHtml(v)}${v === (state.boardData?.current_version || BENCH_VERSION) ? (state.lang === "zh" ? " (最新)" : " (Latest)") : ""}</option>`
+                )
+                .join("")}
+            </select>
           </div>
-          <select id="board-version" class="select mono" style="height:33px;font-size:12px" aria-label="Benchmark version">
-            <option value="all" ${state.boardVersion === "all" ? "selected" : ""}>${state.lang === "zh" ? "全部版本" : "All Versions"}</option>
-            ${(state.boardData?.available_versions || [BENCH_VERSION])
-              .map(
-                (v) =>
-                  `<option value="${escapeHtml(v)}" ${state.boardVersion === v ? "selected" : ""}>${escapeHtml(v)}${v === (state.boardData?.current_version || BENCH_VERSION) ? (state.lang === "zh" ? " (最新)" : " (Latest)") : ""}</option>`
-              )
-              .join("")}
-          </select>
-          <input type="search" id="board-search" class="input" style="width:190px" placeholder="${escapeHtml(L("searchPlaceholder"))}" value="${escapeHtml(state.boardQuery)}" />
         </div>
       </div>
 
@@ -1248,7 +1533,123 @@ function render() {
   `;
 
   bindEvents();
+  syncAllSegThumbs(false);
 }
+
+let leaderboardReqSeq = 0;
+
+function syncSegThumb(groupEl, animate = true) {
+  if (!groupEl) return;
+  const active = groupEl.querySelector(".active");
+  let thumb = groupEl.querySelector(":scope > .seg-thumb");
+  if (!active) {
+    if (thumb) thumb.style.opacity = "0";
+    return;
+  }
+  if (!thumb) {
+    thumb = document.createElement("span");
+    thumb.className = "seg-thumb";
+    thumb.setAttribute("aria-hidden", "true");
+    groupEl.prepend(thumb);
+    groupEl.classList.add("has-thumb");
+  }
+  if (!animate) thumb.classList.remove("is-ready");
+  const x = active.offsetLeft;
+  const y = active.offsetTop;
+  const w = active.offsetWidth;
+  const h = active.offsetHeight;
+  thumb.style.width = `${w}px`;
+  thumb.style.height = `${h}px`;
+  thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  thumb.style.opacity = "1";
+  if (!animate) {
+    void thumb.offsetWidth;
+    thumb.classList.add("is-ready");
+  } else {
+    thumb.classList.add("is-ready");
+  }
+  if (groupEl.scrollWidth > groupEl.clientWidth + 2) {
+    const targetLeft = active.offsetLeft - (groupEl.clientWidth - active.offsetWidth) / 2;
+    groupEl.scrollTo({ left: Math.max(0, targetLeft), behavior: animate ? "smooth" : "auto" });
+  }
+}
+
+function syncAllSegThumbs(animate = false) {
+  appEl.querySelectorAll(".mode-selector, .scope-tabs, .os-pills").forEach((g) => syncSegThumb(g, animate));
+}
+
+function updateSnapshotCard() {
+  const cur = appEl.querySelector("#snapshot-card");
+  if (!cur) return;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = renderSnapshotCard().trim();
+  const next = tmp.firstElementChild;
+  if (!next) return;
+  cur.replaceWith(next);
+  next.querySelectorAll("[data-open-modal]").forEach((row) => {
+    row.addEventListener("click", () => openRunModal(row.dataset.openModal));
+  });
+}
+
+function setBoardScopeUI(scopeId) {
+  state.boardScope = scopeId;
+  const group = appEl.querySelector("#board-scope-tabs");
+  group?.querySelectorAll("[data-board-scope]").forEach((b) => {
+    const active = b.dataset.boardScope === scopeId;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  syncSegThumb(group, true);
+}
+
+function bindBoardRows() {
+  const wrap = appEl.querySelector("#board-table-wrap");
+  if (!wrap) return;
+  wrap.querySelectorAll("[data-open-modal]").forEach((row) => {
+    row.addEventListener("click", () => openRunModal(row.dataset.openModal));
+  });
+  appEl.querySelectorAll("#aa-chart-slot [data-open-modal]").forEach((row) => {
+    row.addEventListener("click", () => openRunModal(row.dataset.openModal));
+  });
+  wrap.querySelector("#btn-show-unverified-board")?.addEventListener("click", () => {
+    state.boardVerifiedOnly = false;
+    const grp = appEl.querySelector("[data-board-verified]")?.closest(".os-pills");
+    grp?.querySelectorAll("[data-board-verified]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.boardVerified === "0");
+    });
+    syncSegThumb(grp, true);
+    refreshLeaderboard();
+  });
+  wrap.querySelector("#btn-show-all-scope")?.addEventListener("click", () => {
+    state.boardOs = "all";
+    const osSel = appEl.querySelector("#board-os");
+    if (osSel) osSel.value = "all";
+    setBoardScopeUI("all");
+    refreshLeaderboard();
+  });
+}
+
+function updateBoardHeaderCounts() {
+  const data = state.boardData;
+  if (!data) return;
+  const vBtn = appEl.querySelector('[data-board-verified="1"]');
+  const aBtn = appEl.querySelector('[data-board-verified="0"]');
+  const vLabel = `${state.lang === "zh" ? "已核验" : "Verified"} (${data.verified_total || 0})`;
+  const aLabel = `${state.lang === "zh" ? "全部" : "All"} (${(data.verified_total || 0) + (data.unverified_total || 0)})`;
+  if (vBtn) vBtn.textContent = vLabel;
+  if (aBtn) aBtn.textContent = aLabel;
+  const grp = vBtn?.closest(".os-pills");
+  if (grp) syncSegThumb(grp, false);
+  const st = data.scope_totals || {};
+  appEl.querySelectorAll("[data-scope-count]").forEach((el) => {
+    const key = el.dataset.scopeCount;
+    if (st[key] !== undefined) el.textContent = String(st[key]);
+  });
+  const scopeGrp = appEl.querySelector("#board-scope-tabs");
+  if (scopeGrp) syncSegThumb(scopeGrp, false);
+}
+
+window.addEventListener("resize", () => syncAllSegThumbs(false));
 
 function bindEvents() {
   appEl.querySelector("#btn-toggle-hw")?.addEventListener("click", () => {
@@ -1267,7 +1668,7 @@ function bindEvents() {
     const cmd = `ioreg -rd1 -c IOPlatformExpertDevice | grep -E '"(compatible|model)"'`;
     try {
       await navigator.clipboard.writeText(cmd);
-      showToast(state.lang === "zh" ? "已复制终端命令" : "Copied terminal command");
+      showToast(state.lang === "zh" ? "已复制" : "Copied");
     } catch {
       showToast(cmd);
     }
@@ -1295,8 +1696,15 @@ function bindEvents() {
 
   appEl.querySelectorAll("[data-select-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (state.selectedMode === btn.dataset.selectMode) return;
       state.selectedMode = btn.dataset.selectMode;
-      render();
+      const group = btn.closest(".mode-selector");
+      group?.querySelectorAll("[data-select-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      syncSegThumb(group, true);
+      const hintEl = appEl.querySelector(".start-hint");
+      if (hintEl && state.auth.authenticated) {
+        hintEl.textContent = TEXT[state.lang].hintByMode[state.selectedMode] || "";
+      }
     });
   });
 
@@ -1307,8 +1715,20 @@ function bindEvents() {
   appEl.querySelector("#btn-cancel-probe")?.addEventListener("click", cancelProbeSession);
   appEl.querySelectorAll("[data-probe-shell]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (state.probe.shellMode === btn.dataset.probeShell) return;
       state.probe.shellMode = btn.dataset.probeShell;
-      render();
+      const group = btn.closest(".os-pills");
+      group?.querySelectorAll("[data-probe-shell]").forEach((b) => b.classList.toggle("active", b === btn));
+      syncSegThumb(group, true);
+      const { usePs1, cmd } = getActiveProbeCommand();
+      const cmdEl = appEl.querySelector(".probe-listening .ioreg-cmd");
+      if (cmdEl) cmdEl.textContent = cmd;
+      const tipEl = appEl.querySelector(".probe-listening > div:last-child");
+      if (tipEl) {
+        tipEl.textContent = usePs1
+          ? (state.lang === "zh" ? "在 Windows PowerShell 中运行，完成后自动解锁。" : "Run in Windows PowerShell to verify.")
+          : (state.lang === "zh" ? "在 macOS / Linux / Termux 终端中运行，完成后自动解锁。" : "Run in macOS, Linux, or Termux to verify.");
+      }
     });
   });
   appEl.querySelector("#btn-copy-probe-cmd")?.addEventListener("click", async () => {
@@ -1316,14 +1736,10 @@ function bindEvents() {
     if (!cmd) return;
     try {
       await navigator.clipboard.writeText(cmd);
-      showToast(state.lang === "zh" ? "已复制终端核验指令，请粘贴到终端回车执行" : "Copied terminal probe command");
+      showToast(state.lang === "zh" ? "已复制指令" : "Copied");
     } catch {
       showToast(cmd);
     }
-  });
-  appEl.querySelector("#btn-show-unverified-board")?.addEventListener("click", () => {
-    state.boardVerifiedOnly = false;
-    refreshLeaderboard();
   });
   appEl.querySelector("#btn-gh-login-start")?.addEventListener("click", triggerGithubLogin);
   appEl.querySelector("#btn-gh-login-device")?.addEventListener("click", () => {
@@ -1361,25 +1777,46 @@ function bindEvents() {
 
   appEl.querySelector("#btn-publish-run")?.addEventListener("click", publishResult);
 
+  appEl.querySelectorAll("[data-board-scope]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (state.boardScope === btn.dataset.boardScope) return;
+      state.boardOs = "all";
+      const osSel = appEl.querySelector("#board-os");
+      if (osSel) osSel.value = "all";
+      setBoardScopeUI(btn.dataset.boardScope);
+      refreshLeaderboard();
+    });
+  });
+
   appEl.querySelectorAll("[data-board-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (state.boardCategory === btn.dataset.boardCat) return;
       state.boardCategory = btn.dataset.boardCat;
+      const group = btn.closest("#board-tabs");
+      group?.querySelectorAll("[data-board-cat]").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
       refreshLeaderboard();
     });
   });
 
   appEl.querySelectorAll("[data-board-verified]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.boardVerifiedOnly = btn.dataset.boardVerified === "1";
+      const next = btn.dataset.boardVerified === "1";
+      if (state.boardVerifiedOnly === next) return;
+      state.boardVerifiedOnly = next;
+      const group = btn.closest(".os-pills");
+      group?.querySelectorAll("[data-board-verified]").forEach((b) => b.classList.toggle("active", b === btn));
+      syncSegThumb(group, true);
       refreshLeaderboard();
     });
   });
 
-  appEl.querySelectorAll("[data-board-os]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.boardOs = btn.dataset.boardOs;
-      refreshLeaderboard();
-    });
+  appEl.querySelector("#board-os")?.addEventListener("change", (e) => {
+    state.boardOs = e.target.value;
+    refreshLeaderboard();
   });
 
   appEl.querySelector("#board-version")?.addEventListener("change", (e) => {
@@ -1394,9 +1831,7 @@ function bindEvents() {
     timer = setTimeout(refreshLeaderboard, 180);
   });
 
-  appEl.querySelectorAll("[data-open-modal]").forEach((row) => {
-    row.addEventListener("click", () => openRunModal(row.dataset.openModal));
-  });
+  bindBoardRows();
 }
 
 async function startBenchmark() {
@@ -1526,6 +1961,14 @@ async function publishResult() {
     state.lastProofHash = "";
     state.lastPublishedId = created.id;
     state.boardCategory = state.selectedMode;
+    const pt = created.soc?.platform_type || "";
+    if (created.soc?.is_unixnu || pt === "unixnu") {
+      state.boardScope = "unixnu";
+    } else if (["hackintosh", "windows_x64", "woa", "linux"].includes(pt) || (pt === "apple_stock" && created.os?.family === "macOS")) {
+      state.boardScope = "desktop";
+    } else {
+      state.boardScope = "all";
+    }
     state.boardVerifiedOnly = Boolean(created.verified_hw);
     if (state.boardOs !== "all" && state.boardOs !== created.os.family) {
       state.boardOs = "all";
@@ -1536,11 +1979,11 @@ async function publishResult() {
       state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
     }
     if (created.integrity_status === "flagged") {
-      showToast(state.lang === "zh" ? "成绩已记录但触发防作弊异常风控，待管理员审核后上榜" : "Score flagged for integrity review");
+      showToast(state.lang === "zh" ? "已记录，待审核" : "Submitted for review");
     } else {
       showToast(L("published"));
     }
-    await refreshLeaderboard();
+    await refreshLeaderboard(true);
     openRunModal(created.id);
   } catch (err) {
     showToast(err.message);
@@ -1551,16 +1994,28 @@ async function publishResult() {
   }
 }
 
-async function refreshLeaderboard() {
-  state.boardData = await api.getLeaderboard({
+async function refreshLeaderboard(forceRender = false) {
+  const reqId = ++leaderboardReqSeq;
+  const data = await api.getLeaderboard({
     category: state.boardCategory,
+    scope: state.boardScope,
     os_family: state.boardOs,
     verified_only: state.boardVerifiedOnly ? "true" : "false",
     version: state.boardVersion,
     q: state.boardQuery,
     limit: 60,
   });
-  render();
+  if (reqId !== leaderboardReqSeq) return;
+  state.boardData = data;
+  const wrap = appEl.querySelector("#board-table-wrap");
+  if (forceRender || !wrap) {
+    render();
+    return;
+  }
+  wrap.innerHTML = renderLeaderboardRows();
+  bindBoardRows();
+  updateBoardHeaderCounts();
+  updateAaChart();
 }
 
 async function openRunModal(runId) {
@@ -1596,38 +2051,31 @@ async function openRunModal(runId) {
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-panel" role="dialog" aria-modal="true">
           <div class="modal-head">
-            <div>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:6px">
+            <div style="min-width:0">
+              <div class="device-head" style="margin-bottom:4px">
+                <h2 style="margin:0;font-size:18px;font-weight:700;letter-spacing:-0.01em">${escapeHtml(localizedDevice(run.device))}</h2>
+                ${
+                  run.verified_hw
+                    ? `<span class="verify-mark is-ok" title="${escapeHtml(state.lang === "zh" ? "已核验" : "Verified")}"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3 3 6.6-6.8"/></svg></span>`
+                    : `<span class="verify-mark is-unverified" title="${escapeHtml(state.lang === "zh" ? "未核验" : "Unverified")}">○</span>`
+                }
+                ${
+                  run.author?.board_repo
+                    ? `<a href="${escapeHtml(run.author.board_repo_url || `https://github.com/${run.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-inline">${escapeHtml(run.author.board_repo)} (${escapeHtml(run.author.adapted_board || run.device.board)})</a>`
+                    : ""
+                }
                 ${
                   run.author?.login
-                    ? `<a href="${escapeHtml(run.author.profile_url || `https://github.com/${run.author.login}`)}" target="_blank" rel="noopener" class="author-chip">
+                    ? `<a href="${escapeHtml(run.author.profile_url || `https://github.com/${run.author.login}`)}" target="_blank" rel="noopener" class="author-inline">
                          ${run.author.avatar_url ? `<img src="${escapeHtml(run.author.avatar_url)}" alt="" />` : ""}
                          <span>@${escapeHtml(run.author.login)}</span>
                        </a>`
                     : ""
                 }
-                ${
-                  run.author?.board_repo
-                    ? `<a href="${escapeHtml(run.author.board_repo_url || `https://github.com/${run.author.board_repo}`)}" target="_blank" rel="noopener" class="repo-pill">
-                         ${escapeHtml(run.author.board_repo)} (${escapeHtml(run.author.adapted_board || run.device.board)})
-                       </a>`
-                    : ""
-                }
               </div>
-              <h2 style="margin:0;font-size:19px;font-weight:800">${escapeHtml(localizedDevice(run.device))}</h2>
-              <div class="device-tags" style="margin-top:8px">
-                ${
-                  run.verified_hw
-                    ? `<span class="badge badge-verified">${state.lang === "zh" ? "✓ 终端真机核验" : "✓ Verified Hardware"}</span>`
-                    : `<span class="badge badge-warn">${state.lang === "zh" ? "未核验" : "Unverified"}</span>`
-                }
-                ${versionBadgeHtml(run.bench_version, run.client_version, state.boardData?.current_version || BENCH_VERSION)}
-                ${platformBadgeHtml(run.soc, run.os, run.device, state.lang)}
-                <span class="badge badge-soc">${["Intel", "AMD"].includes(run.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(run.soc.id)}</span>
-                ${osBadgeHtml(run.os, state.lang)}
-                ${["macOS", "iPadOS", "iOS"].includes(run.os?.family) ? pageBadgeHtml(run.os.page_size_bytes) : ""}
-                ${gpuBackendBadgeHtml(run.device.gpu_backend, run.device.gpu_count, run.device.vram_gb)}
-                <span class="badge badge-verified">${escapeHtml(run.soc.method)}</span>
+              <div class="device-meta" style="margin-top:6px">
+                ${renderRowMetaLine(run, state.boardData?.current_version || BENCH_VERSION)}
+                ${run.soc?.method ? `<span class="meta-sep">·</span><span class="mono" style="font-size:11px;color:var(--text-muted)">${escapeHtml(run.soc.method)}</span>` : ""}
               </div>
             </div>
             <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
@@ -1635,7 +2083,7 @@ async function openRunModal(runId) {
 
           <div class="result-mini-grid" style="margin-bottom:16px">
             ${
-              run.scores.extreme
+              run.mode === "extreme" || (!run.scores.overall && run.scores.extreme)
                 ? `
                   <div class="result-mini-card"><div class="result-mini-k">${L("modeExtreme")}</div><div class="result-mini-v num">${fmtNum(run.scores.extreme)}</div></div>
                   <div class="result-mini-card"><div class="result-mini-k">${L("modeExtremeCpu")}</div><div class="result-mini-v num">${fmtNum(run.scores.cpu_extreme)}</div></div>
@@ -1741,12 +2189,51 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && modalRoot.innerHTML) modalRoot.innerHTML = "";
 });
 
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+
+function sunIconSvg() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>`;
+}
+
+function moonIconSvg() {
+  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>`;
+}
+
+function applyTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem("unixnu_bench_theme"); } catch {}
+  const dark = (saved || (systemTheme.matches ? "dark" : "light")) === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  btn.innerHTML = dark ? sunIconSvg() : moonIconSvg();
+  const label = state.lang === "zh"
+    ? (dark ? "切换到浅色" : "切换到深色")
+    : (dark ? "Switch to light theme" : "Switch to dark theme");
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
 function initChrome() {
   document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  applyTheme();
+  if (typeof systemTheme.addEventListener === "function") {
+    systemTheme.addEventListener("change", () => {
+      let saved = null;
+      try { saved = localStorage.getItem("unixnu_bench_theme"); } catch {}
+      if (!saved) applyTheme();
+    });
+  }
+  document.getElementById("theme-toggle")?.addEventListener("click", () => {
+    const isDark = document.documentElement.dataset.theme === "dark";
+    try { localStorage.setItem("unixnu_bench_theme", isDark ? "light" : "dark"); } catch {}
+    applyTheme();
+  });
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
     state.lang = state.lang === "zh" ? "en" : "zh";
     localStorage.setItem("unixnu_bench_lang", state.lang);
     document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+    applyTheme();
     render();
   });
 }
@@ -1829,7 +2316,7 @@ async function startProbeSession() {
     try {
       const { cmd } = getActiveProbeCommand();
       await navigator.clipboard.writeText(cmd);
-      showToast(state.lang === "zh" ? "已启动监听并自动复制终端指令，请粘贴到终端回车执行" : "Listening & copied probe command to clipboard");
+      showToast(state.lang === "zh" ? "已复制指令" : "Copied probe command");
     } catch {}
 
     state.probePollTimer = setInterval(async () => {
@@ -1849,8 +2336,8 @@ async function startProbeSession() {
           applyVerifiedProbeToDetected(ps);
           showToast(
             state.lang === "zh"
-              ? `✓ 真机硬件核验成功：${ps.resolution?.soc_id || "Verified"}`
-              : `✓ Hardware verified: ${ps.resolution?.soc_id || "Verified"}`
+              ? `已核验：${ps.resolution?.soc_id || "OK"}`
+              : `Verified: ${ps.resolution?.soc_id || "OK"}`
           );
           render();
         }
@@ -1858,7 +2345,7 @@ async function startProbeSession() {
         if (err.status === 404) {
           stopProbePolling();
           state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
-          showToast(state.lang === "zh" ? "核验会话已过期，请重新生成指令" : "Probe session expired");
+          showToast(state.lang === "zh" ? "会话已过期" : "Session expired");
           render();
         }
       }
@@ -1885,6 +2372,7 @@ async function boot() {
     api.getMe().catch(() => ({ authenticated: false, oauth_configured: false, callback_url: "", user: null })),
     api.getLeaderboard({
       category: state.boardCategory,
+      scope: state.boardScope,
       os_family: state.boardOs,
       verified_only: state.boardVerifiedOnly ? "true" : "false",
       version: state.boardVersion,

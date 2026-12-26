@@ -1,10 +1,10 @@
-/* Minimalist Architectural Layout & Sticky Header */
+/* Layout & Sticky Header */
 
 .container {
   width: 100%;
-  max-width: 1080px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 0 22px;
+  padding: 0 28px;
 }
 
 .topbar {
@@ -12,13 +12,13 @@
   top: 0;
   z-index: 40;
   background: var(--bg-topbar);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .topbar-inner {
-  height: 58px;
+  height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -28,27 +28,35 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   transition: opacity var(--t-fast) var(--ease-standard);
 }
 
 .brand:hover {
-  opacity: 0.82;
+  opacity: 0.78;
 }
 
 .brand-mark {
-  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: #17171b;
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
 .brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  line-height: 1;
 }
 
 .brand-name {
-  font-size: 15.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--text-primary);
 }
@@ -59,63 +67,67 @@
 }
 
 .brand-tag {
-  font-size: 10.5px;
+  font-size: 11px;
+  font-family: var(--font-mono);
   color: var(--text-muted);
-  letter-spacing: 0.03em;
 }
 
 .topbar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .icon-pill {
-  height: 31px;
+  height: 32px;
   padding: 0 11px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition:
     color var(--t-fast) var(--ease-standard),
-    border-color var(--t-fast) var(--ease-standard),
     background var(--t-fast) var(--ease-standard),
     transform var(--t-fast) var(--ease-spring);
 }
 
+.icon-pill.icon-only {
+  width: 32px;
+  padding: 0;
+}
+
 .icon-pill:hover {
   color: var(--text-primary);
-  border-color: var(--border-strong);
   background: var(--bg-hover);
 }
 
 .icon-pill:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .app-main {
   position: relative;
-  padding-top: 26px;
-  padding-bottom: 64px;
+  padding-top: 32px;
+  padding-bottom: 72px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 28px;
 }
 
 .site-footer {
   border-top: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
+  background: var(--bg-base);
 }
 
 .footer-inner {
-  min-height: 54px;
+  min-height: 52px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -157,5 +169,7 @@
 
 @media (max-width: 760px) {
   .container { padding: 0 14px; }
+  .app-main { padding-top: 24px; gap: 24px; }
+  .brand-tag { display: none; }
   .grid-2 { grid-template-columns: 1fr; }
 }

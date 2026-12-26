@@ -1,66 +1,201 @@
-/* UniXNU-Bench Design System — Swiss Minimalist Hardware Lab (Daylight Only) */
+/* UniXNU-Bench Design System — Neutral Light & Dark Palette */
 
 :root {
   color-scheme: light;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "MiSans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Architectural Paper & Graphite Palette */
-  --bg-base: #f6f6f3;
+  /* Light Surfaces & Typography (3-tier tonal luminance steps, no borders) */
+  --bg-base: #ffffff;
   --bg-elevated: #ffffff;
   --bg-card: #ffffff;
   --bg-card-solid: #ffffff;
-  --bg-subtle: #efefeb;
-  --bg-well: #f4f4f0;
-  --bg-hover: #f7f7f4;
-  --bg-input: #fafaf8;
-  --bg-topbar: rgba(246, 246, 243, 0.86);
+  --bg-well: #f2f2f6;
+  --bg-subtle: #e8e8ee;
+  --bg-hover: #dcdce5;
+  --bg-input: #f2f2f6;
+  --bg-topbar: rgba(255, 255, 255, 0.88);
+  --bg-overlay: rgba(0, 0, 0, 0.36);
 
-  --border-hairline: #e6e6e0;
-  --border-strong: #d3d3cb;
-  --border-focus: #141413;
+  --border-hairline: #e4e4ea;
+  --border-strong: #cfcfd8;
+  --border-focus: #17171b;
 
-  --text-primary: #141413;
-  --text-secondary: #565650;
-  --text-muted: #8b8b84;
+  --text-primary: #17171b;
+  --text-secondary: #585862;
+  --text-muted: #6e6e78;
 
-  /* Precision Accent & Functional Semantics */
-  --accent: #141413;
-  --accent-hover: #2c2c29;
-  --accent-blue: #0a58ca;
-  --accent-blue-soft: #eef4ff;
-  --accent-blue-border: #c7dcff;
+  /* Primary Controls & Accents */
+  --accent: #17171b;
+  --accent-hover: #27272b;
+  --on-accent: #ffffff;
 
-  --ok-text: #166534;
-  --ok-bg: #eefbf3;
-  --ok-border: #bfe8ce;
+  --accent-blue: #18789c;
+  --accent-blue-soft: #eef7fa;
+  --accent-blue-border: #c5e3ee;
 
-  --warn-text: #9a3412;
-  --warn-bg: #fff6ed;
-  --warn-border: #f8d5b3;
+  --ok-text: #2a6f49;
+  --ok-bg: #eef7f1;
+  --ok-border: #c3e2cf;
 
-  --danger-text: #991b1b;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
+  --warn-text: #9d4816;
+  --warn-bg: #fdf4ed;
+  --warn-border: #f0d0b8;
 
-  --bar-track: #ecece6;
-  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.03), 0 6px 20px -14px rgba(20, 20, 19, 0.08);
-  --shadow-pill: 0 1px 2px rgba(20, 20, 19, 0.07), 0 1px 1px rgba(20, 20, 19, 0.04);
-  --shadow-modal: 0 24px 64px -20px rgba(20, 20, 19, 0.24), 0 2px 8px rgba(20, 20, 19, 0.06);
+  --danger-text: #a5362d;
+  --danger-bg: #fdf2f1;
+  --danger-border: #f2c8c4;
 
-  --radius-xs: 6px;
+  /* Badges */
+  --badge-macos-bg: #f3f3f5;
+  --badge-macos-fg: #34343a;
+  --badge-macos-bd: #e2e2e7;
+  --badge-ios-bg: #fbf2f6;
+  --badge-ios-fg: #9d2957;
+  --badge-ios-bd: #efd0de;
+  --badge-win-bg: #eef5fc;
+  --badge-win-fg: #1d5ca8;
+  --badge-win-bd: #c8def5;
+  --badge-linux-bg: #faf6e8;
+  --badge-linux-fg: #8c630b;
+  --badge-linux-bd: #ebdcae;
+  --badge-hack-bg: #f5f2fc;
+  --badge-hack-fg: #6638b6;
+  --badge-hack-bd: #ddd2f6;
+  --badge-woa-bg: #eef7fa;
+  --badge-woa-fg: #136885;
+  --badge-woa-bd: #c0e0ec;
+
+  /* Rank & Cluster */
+  --rank-1-bg: #17171b;
+  --rank-1-fg: #ffffff;
+  --rank-2-bg: #4b4b52;
+  --rank-2-fg: #ffffff;
+  --rank-3-bg: #777780;
+  --rank-3-fg: #ffffff;
+
+  --cluster-prime-bg: #17171b;
+  --cluster-p-bg: #52525b;
+  --cluster-e-bg: #8a8a93;
+  --cluster-fg: #ffffff;
+
+  --bar-track: #e6e6e9;
+  --bar-apple-bg: #17171b;
+  --bar-apple-fg: #ffffff;
+  --dot-ok: #39865c;
+  --focus-ring: rgba(23, 23, 27, 0.12);
+  --code-tint: rgba(23, 23, 27, 0.06);
+
+  --preview-bg: #111114;
+  --preview-fg: #d4d4d8;
+  --preview-border: rgba(255, 255, 255, 0.08);
+
+  --shadow-card: none;
+  --shadow-pill: 0 1px 1px rgba(0, 0, 0, 0.05);
+  --shadow-modal: 0 24px 64px -20px rgba(0, 0, 0, 0.22);
+  --shadow-toast: 0 10px 28px -8px rgba(0, 0, 0, 0.24);
+
+  --radius-xs: 8px;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  /* Calibrated Apple-style motion curves */
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --t-fast: 160ms;
-  --t-med: 260ms;
-  --t-slow: 460ms;
+  --ease-spring: cubic-bezier(0.25, 0, 0.2, 1);
+  --ease-standard: cubic-bezier(0.25, 0, 0.2, 1);
+  --t-fast: 150ms;
+  --t-med: 220ms;
+  --t-slow: 420ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Dark Surfaces & Typography (3-tier upward luminance steps, no borders) */
+  --bg-base: #0b0b0f;
+  --bg-elevated: #262630;
+  --bg-card: #0e0e13;
+  --bg-card-solid: #181820;
+  --bg-well: #15151c;
+  --bg-subtle: #20202a;
+  --bg-hover: #2c2c38;
+  --bg-input: #1d1d26;
+  --bg-topbar: rgba(11, 11, 15, 0.88);
+  --bg-overlay: rgba(0, 0, 0, 0.62);
+
+  --border-hairline: #282833;
+  --border-strong: #3c3c4a;
+  --border-focus: #ececee;
+
+  --text-primary: #f0f0f3;
+  --text-secondary: #a8a8b4;
+  --text-muted: #90909c;
+
+  --accent: #ececee;
+  --accent-hover: #ffffff;
+  --on-accent: #17171a;
+
+  --accent-blue: #78c8fa;
+  --accent-blue-soft: rgba(120, 200, 250, 0.12);
+  --accent-blue-border: rgba(120, 200, 250, 0.28);
+
+  --ok-text: #8ac3a2;
+  --ok-bg: rgba(138, 195, 162, 0.12);
+  --ok-border: rgba(138, 195, 162, 0.28);
+
+  --warn-text: #f3b584;
+  --warn-bg: rgba(243, 181, 132, 0.12);
+  --warn-border: rgba(243, 181, 132, 0.28);
+
+  --danger-text: #f18a83;
+  --danger-bg: rgba(241, 138, 131, 0.12);
+  --danger-border: rgba(241, 138, 131, 0.28);
+
+  /* Dark Badges */
+  --badge-macos-bg: rgba(236, 236, 238, 0.08);
+  --badge-macos-fg: #d6d6dc;
+  --badge-macos-bd: rgba(236, 236, 238, 0.14);
+  --badge-ios-bg: rgba(255, 161, 200, 0.11);
+  --badge-ios-fg: #ffb3d2;
+  --badge-ios-bd: rgba(255, 161, 200, 0.24);
+  --badge-win-bg: rgba(145, 167, 255, 0.12);
+  --badge-win-fg: #a9bbff;
+  --badge-win-bd: rgba(145, 167, 255, 0.24);
+  --badge-linux-bg: rgba(237, 199, 112, 0.12);
+  --badge-linux-fg: #f0d084;
+  --badge-linux-bd: rgba(237, 199, 112, 0.24);
+  --badge-hack-bg: rgba(206, 153, 251, 0.12);
+  --badge-hack-fg: #d9b0fc;
+  --badge-hack-bd: rgba(206, 153, 251, 0.24);
+  --badge-woa-bg: rgba(81, 214, 225, 0.11);
+  --badge-woa-fg: #7de1ea;
+  --badge-woa-bd: rgba(81, 214, 225, 0.24);
+
+  /* Rank & Cluster */
+  --rank-1-bg: #ececee;
+  --rank-1-fg: #17171a;
+  --rank-2-bg: #52525b;
+  --rank-2-fg: #f4f4f5;
+  --rank-3-bg: #32323a;
+  --rank-3-fg: #d4d4d8;
+
+  --cluster-prime-bg: #ececee;
+  --cluster-p-bg: #888890;
+  --cluster-e-bg: #3f3f48;
+  --cluster-fg: #17171a;
+
+  --bar-track: #26262c;
+  --bar-apple-bg: #e8e8ee;
+  --bar-apple-fg: #141418;
+  --dot-ok: #74dfaf;
+  --focus-ring: rgba(236, 236, 238, 0.18);
+  --code-tint: rgba(255, 255, 255, 0.08);
+
+  --shadow-card: none;
+  --shadow-pill: none;
+  --shadow-modal: 0 24px 64px -16px rgba(0, 0, 0, 0.65);
+  --shadow-toast: 0 12px 32px -8px rgba(0, 0, 0, 0.6);
 }
 
 *,
@@ -96,6 +231,16 @@ textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .mono {
