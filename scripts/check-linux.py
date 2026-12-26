@@ -20,7 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.anticheat import compute_challenge_hash, recompute_subtest_score  # noqa: E402
+from backend.anticheat import (  # noqa: E402
+    canonical_payload_string,
+    compute_bound_proof_hash,
+    compute_challenge_hash,
+    recompute_subtest_score,
+)
 
 
 HARNESS_CPP = r"""
@@ -35,6 +40,10 @@ int main(int argc, char **argv) {
     char hex[65];
     uxb_compute_challenge_hash_hex(nonce, iters, hex);
     std::printf("hash=%s\n", hex);
+    char bound_hex[65];
+    uxb_bind_proof_hash_hex(hex, "mode=overall\ncpu_fp32_accelerate_1t=1005:GFLOPS\ngpu_metal_fp32=1850250:GFLOPS (4\xc3\x97" "CUDA)", bound_hex);
+    std::printf("bound_hash=%s\n", bound_hex);
+    std::printf("milli_1005=%lld\n", uxb_milli_round(1.005));
     std::printf("cpu_fp32_accelerate_1t=%d\n", uxb_score_cpu_single(123.4));
     std::printf("cpu_crypto_aes_sha=%d\n", uxb_score_cpu_crypto(1500.0));
     std::printf("cpu_multi_accelerate=%d\n", uxb_score_cpu_multi(640.5));
@@ -95,6 +104,19 @@ def check_bench_core_cpp() -> None:
     if got.get("hash") != expected_hash:
         raise SystemExit(f"FAIL: SHA-256 chain mismatch: C++={got.get('hash')} Python={expected_hash}")
 
+    sample_subtests = {
+        "gpu_metal_fp32": {"value": 1850.25, "unit": "GFLOPS (4×CUDA)"},
+        "cpu_fp32_accelerate_1t": {"value": 1.005, "unit": "GFLOPS"},
+    }
+    expected_bound = compute_bound_proof_hash(expected_hash, "overall", sample_subtests)
+    if got.get("bound_hash") != expected_bound:
+        raise SystemExit(
+            f"FAIL: bound proof mismatch: C++={got.get('bound_hash')} Python={expected_bound} "
+            f"canonical={canonical_payload_string('overall', sample_subtests)!r}"
+        )
+    if int(got.get("milli_1005", -1)) != 1005:
+        raise SystemExit(f"FAIL: milli_round(1.005) mismatch: C++={got.get('milli_1005')} expected=1005")
+
     expected_scores = {
         "cpu_fp32_accelerate_1t": recompute_subtest_score("cpu_fp32_accelerate_1t", 123.4, 0),
         "cpu_crypto_aes_sha": recompute_subtest_score("cpu_crypto_aes_sha", 1500.0, 0),
@@ -110,7 +132,7 @@ def check_bench_core_cpp() -> None:
         if act != exp:
             raise SystemExit(f"FAIL: score mismatch for {key}: C++={act} Python={exp}")
 
-    print("PASS: client/bench_core.h compiled (ASan/UBSan) and matched Python hash + 8/8 scores")
+    print("PASS: client/bench_core.h compiled (ASan/UBSan) and matched Python hash + bound proof + 8/8 scores")
 
 
 def check_frontend_js() -> None:
@@ -120,7 +142,14 @@ def check_frontend_js() -> None:
         return
     js_files = sorted((ROOT / "frontend/js").glob("*.js"))
     for js in js_files:
-        subprocess.run([node, "--check", str(js)], check=True)
+        if js.name == "theme-init.js":
+            subprocess.run([node, "--check", str(js)], check=True)
+        else:
+            subprocess.run(
+                [node, "--input-type=module", "--check"],
+                input=js.read_bytes(),
+                check=True,
+            )
     print(f"PASS: frontend JS syntax ({len(js_files)} files)")
 
 

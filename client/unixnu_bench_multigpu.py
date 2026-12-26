@@ -80,6 +80,20 @@ def compute_proof(nonce: str, iters: int = 3000) -> str:
     return h.hex()
 
 
+def bind_payload_proof(base_hash: str, mode: str, subtests: dict[str, Any]) -> str:
+    parts = [f"mode={str(mode or '').strip()}"]
+    for key in sorted(subtests.keys()):
+        item = subtests.get(key) or {}
+        val = float(item.get("value", 0.0))
+        if not math.isfinite(val) or val < 0.0:
+            val = 0.0
+        milli = int(math.floor(val * 1000.0 + 0.5))
+        unit = str(item.get("unit", "")).strip()
+        parts.append(f"{key}={milli}:{unit}")
+    payload_digest = hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{base_hash.strip().lower()}:{payload_digest}".encode("utf-8")).hexdigest()
+
+
 def effective_cpu_threads() -> int:
     """Respect container cgroup CPU quota so threads match allocated cores."""
     n = os.cpu_count() or 8
@@ -398,6 +412,7 @@ def run_mode(api: ApiClient, mode: str, threads: int, gpu_count: int) -> dict[st
     ticket = start_info["ticket"]
     nonce = start_info["nonce"]
     iters = int(start_info.get("challenge_iters", 3000))
+    proof_version = int(start_info.get("proof_version", 1))
     min_dur = float(start_info.get("min_duration_sec", 30.0))
 
     def hb(stage: str, key: str) -> None:
@@ -491,7 +506,8 @@ def run_mode(api: ApiClient, mode: str, threads: int, gpu_count: int) -> dict[st
     if elapsed < min_dur + 2.0:
         time.sleep(min_dur + 2.0 - elapsed)
 
-    proof_hash = compute_proof(nonce, iters)
+    base_hash = compute_proof(nonce, iters)
+    proof_hash = bind_payload_proof(base_hash, mode, subtests) if proof_version >= 2 else base_hash
     p_os = probe_data.get("os") or {}
     p_hw = probe_data.get("hardware") or {}
     payload = {

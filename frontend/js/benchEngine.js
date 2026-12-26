@@ -1820,6 +1820,32 @@ export function computeLocalOverall(scores, adaptation) {
   return Math.round(5000 * Math.pow(s, 0.25) * Math.pow(m, 0.3) * Math.pow(mem, 0.15) * Math.pow(g, 0.3) * adaptFactor);
 }
 
+async function sha256Hex(text) {
+  const enc = new TextEncoder();
+  const buf = new Uint8Array(await window.crypto.subtle.digest("SHA-256", enc.encode(text)));
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function canonicalPayloadString(mode, subtests) {
+  const parts = [`mode=${String(mode || "").trim()}`];
+  const keys = Object.keys(subtests || {}).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const key of keys) {
+    const item = subtests[key] || {};
+    let val = Number(item.value);
+    if (!Number.isFinite(val) || val < 0) val = 0;
+    const milli = Math.floor(val * 1000 + 0.5);
+    const unit = String(item.unit || "").trim();
+    parts.push(`${key}=${milli}:${unit}`);
+  }
+  return parts.join("\n");
+}
+
+async function computeBoundProof(baseHash, mode, subtests) {
+  if (!baseHash || !window.crypto?.subtle) return baseHash || "";
+  const payloadDigest = await sha256Hex(canonicalPayloadString(mode, subtests));
+  return sha256Hex(`${String(baseHash).trim().toLowerCase()}:${payloadDigest}`);
+}
+
 async function computeSequentialProof(nonce, iters = 3000, signal) {
   if (!nonce || !iters || !window.crypto?.subtle) return "";
   const enc = new TextEncoder();
@@ -2166,7 +2192,10 @@ export async function executeBenchmark(mode, opts) {
 
   let proofHash = "";
   if (challenge?.nonce) {
-    proofHash = await computeSequentialProof(challenge.nonce, challenge.challenge_iters || 3000, signal);
+    const baseHash = await computeSequentialProof(challenge.nonce, challenge.challenge_iters || 3000, signal);
+    proofHash = Number(challenge.proof_version || 1) >= 2
+      ? await computeBoundProof(baseHash, mode, scores.subtests || {})
+      : baseHash;
   }
 
   const adaptation = computeLocalAdaptation({

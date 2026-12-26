@@ -75,6 +75,41 @@ static inline int uxb_score_gpu_composite(int fp32_score, int blit_score, int ha
     return (int)llrint(sqrt((double)fp32_score * (double)blit_score));
 }
 
+static inline long long uxb_milli_round(double val) {
+    if (!isfinite(val) || val < 0.0) return 0;
+    return (long long)floor(val * 1000.0 + 0.5);
+}
+
+static inline void uxb_sha256_hex(const void *data, size_t len, char out_hex[65]) {
+    static const char hex_digits[] = "0123456789abcdef";
+    uint8_t digest[UXB_SHA256_LEN];
+    uxb_sha256(data, len, digest);
+    for (size_t i = 0; i < UXB_SHA256_LEN; i++) {
+        out_hex[i * 2] = hex_digits[(digest[i] >> 4) & 0x0f];
+        out_hex[i * 2 + 1] = hex_digits[digest[i] & 0x0f];
+    }
+    out_hex[64] = '\0';
+}
+
+static inline void uxb_bind_proof_hash_hex(const char *base_hash_hex, const char *canonical_payload, char out_hex[65]) {
+    char payload_hex[65];
+    const char *payload = canonical_payload ? canonical_payload : "";
+    uxb_sha256_hex(payload, strlen(payload), payload_hex);
+
+    char material[160];
+    size_t blen = base_hash_hex ? strlen(base_hash_hex) : 0;
+    if (blen > 64) blen = 64;
+    for (size_t i = 0; i < blen; i++) {
+        char c = base_hash_hex[i];
+        if (c >= 'A' && c <= 'F') c = (char)(c - 'A' + 'a');
+        material[i] = c;
+    }
+    material[blen] = ':';
+    memcpy(material + blen + 1, payload_hex, 64);
+    material[blen + 65] = '\0';
+    uxb_sha256_hex(material, blen + 65, out_hex);
+}
+
 static inline void uxb_compute_challenge_hash_hex(const char *nonce, int iters, char out_hex[65]) {
     static const char hex_digits[] = "0123456789abcdef";
     uint8_t digest[UXB_SHA256_LEN];

@@ -4,7 +4,7 @@
  * Assets & SFX adapted with authorization from cubk.cn/rust-adventure.
  */
 
-const ASSET_BASE = "/assets/crab";
+const ASSET_BASE = "assets/crab";
 const HERO_CRAB_SRC = `${ASSET_BASE}/crab_ferris.webp`;
 const SWARM_CRAB_SRCS = [
   `${ASSET_BASE}/crab_haiku.webp`,

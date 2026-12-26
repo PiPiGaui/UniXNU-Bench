@@ -14,7 +14,7 @@ from backend import anticheat as app_anticheat
 from backend import auth as app_auth
 from backend import database as app_database
 from backend import main as app_main
-from backend.anticheat import compute_challenge_hash
+from backend.anticheat import compute_bound_proof_hash, compute_challenge_hash
 from backend.config import settings as base_settings
 from backend.database import Database
 from backend.models import SocResolveRequest
@@ -173,11 +173,20 @@ hw.optional.arm.FEAT_SHA3: 1
     # Cross-browser smurf check
     assert client.get(f"/api/v1/probe/session/{probe_token}", headers={"User-Agent": "OtherBrowser/1.0"}).status_code == 404
 
-    # 2. Start benchmark -> receives nonce & challenge ticket
+    # 2. Start benchmark -> receives nonce & challenge ticket (v2 payload-bound proof)
     start = client.post("/api/v1/bench/start", json={"mode": "overall"}).json()
+    assert start["proof_version"] == 2
     ticket = start["ticket"]
     nonce = start["nonce"]
-    valid_proof = compute_challenge_hash(nonce, start["challenge_iters"])
+    base_subtests = {
+        "cpu_int_sieve": {"score": 50000, "value": 2000.0, "unit": "MOPS"},
+        "cpu_fp64_gemm": {"score": 50000, "value": 1.8, "unit": "GFLOPS"},
+        "cpu_multi_fp64": {"score": 180000, "value": 12.0, "unit": "GFLOPS (8T)"},
+        "mem_seq_read": {"score": 99000, "value": 20.0, "unit": "GB/s"},
+        "gpu_shader_fp32": {"score": 180000, "value": 120.0, "unit": "GFLOPS"},
+    }
+    base_proof = compute_challenge_hash(nonce, start["challenge_iters"])
+    valid_proof = compute_bound_proof_hash(base_proof, "overall", base_subtests)
 
     base_payload = {
         "schema_version": "1.0",
@@ -203,13 +212,7 @@ hw.optional.arm.FEAT_SHA3: 1
             "cpu_multi": 199999,
             "memory": 99999,
             "gpu": 199999,
-            "subtests": {
-                "cpu_int_sieve": {"score": 50000, "value": 2000.0, "unit": "MOPS"},
-                "cpu_fp64_gemm": {"score": 50000, "value": 1.8, "unit": "GFLOPS"},
-                "cpu_multi_fp64": {"score": 180000, "value": 12.0, "unit": "GFLOPS (8T)"},
-                "mem_seq_read": {"score": 99000, "value": 20.0, "unit": "GB/s"},
-                "gpu_shader_fp32": {"score": 180000, "value": 120.0, "unit": "GFLOPS"},
-            },
+            "subtests": base_subtests,
         },
     }
 
@@ -222,10 +225,36 @@ hw.optional.arm.FEAT_SHA3: 1
     _clear_rate_limits(app_main.db)
     _backdate_ticket(app_main.db, ticket, seconds_ago=105)
 
-    # 2b. Wrong compute proof checksum is rejected
+    # 2b. Wrong compute proof checksum, unbound raw proof, and tampered subtest payload are rejected
     r_bad_proof = client.post("/api/v1/submissions", json={**base_payload, "proof_hash": "0" * 64})
     assert r_bad_proof.status_code == 400
     assert "checksum" in r_bad_proof.json()["detail"].lower()
+
+    r_unbound_proof = client.post("/api/v1/submissions", json={**base_payload, "proof_hash": base_proof})
+    assert r_unbound_proof.status_code == 400
+    assert "checksum" in r_unbound_proof.json()["detail"].lower()
+
+    tampered_subtests = {
+        **base_subtests,
+        "cpu_int_sieve": {"score": 50000, "value": 9999.0, "unit": "MOPS"},
+    }
+    r_tampered = client.post(
+        "/api/v1/submissions",
+        json={**base_payload, "scores": {**base_payload["scores"], "subtests": tampered_subtests}},
+    )
+    assert r_tampered.status_code == 400
+    assert "tampered" in r_tampered.json()["detail"].lower()
+
+    tampered_unit = {
+        **base_subtests,
+        "cpu_multi_fp64": {"score": 180000, "value": 12.0, "unit": "GFLOPS (99T)"},
+    }
+    r_tampered_unit = client.post(
+        "/api/v1/submissions",
+        json={**base_payload, "scores": {**base_payload["scores"], "subtests": tampered_unit}},
+    )
+    assert r_tampered_unit.status_code == 400
+    assert "checksum" in r_tampered_unit.json()["detail"].lower()
 
     # 2c. Missing progressive heartbeats is rejected
     _clear_rate_limits(app_main.db)
@@ -263,6 +292,12 @@ hw.optional.arm.FEAT_SHA3: 1
     _backdate_ticket(app_main.db, t_ex, seconds_ago=65)
     for idx in range(4):
         assert client.post("/api/v1/bench/heartbeat", json={"ticket": t_ex, "stage": "extreme_gpu", "step_key": f"ex_{idx}"}).status_code == 200
+    ex_subtests = {
+        "extreme_cpu_fp64": {"score": 100, "value": 40.0, "unit": "GFLOPS (20T)"},
+        "extreme_cpu_wasm_crypto": {"score": 100, "value": 40.0, "unit": "GOPS (20T)"},
+        "extreme_gpu_fp32_burn": {"score": 100, "value": 3000.0, "unit": "GFLOPS (2K Burn)"},
+        "extreme_gpu_raymarch": {"score": 100, "value": 1500.0, "unit": "FPS (RT/AO)"},
+    }
     ex_resp = client.post(
         "/api/v1/submissions",
         json={
@@ -270,17 +305,16 @@ hw.optional.arm.FEAT_SHA3: 1
             "mode": "extreme",
             "client_version": "web-2.3",
             "bench_ticket": t_ex,
-            "proof_hash": compute_challenge_hash(start_ex["nonce"], start_ex["challenge_iters"]),
+            "proof_hash": compute_bound_proof_hash(
+                compute_challenge_hash(start_ex["nonce"], start_ex["challenge_iters"]),
+                "extreme",
+                ex_subtests,
+            ),
             "os": {"family": "Windows", "version": "11", "page_size_bytes": 4096},
             "hardware": {"arch": "x86_64", "cpu_cores": 20, "ram_mb": 32768, "gpu_name": "RTX 4090", "gpu_backend": "WebGPU"},
             "scores": {
                 "extreme": 100,  # forged low -> server MUST recompute from raw subtests
-                "subtests": {
-                    "extreme_cpu_fp64": {"score": 100, "value": 40.0, "unit": "GFLOPS (20T)"},
-                    "extreme_cpu_wasm_crypto": {"score": 100, "value": 40.0, "unit": "GOPS (20T)"},
-                    "extreme_gpu_fp32_burn": {"score": 100, "value": 3000.0, "unit": "GFLOPS (2K Burn)"},
-                    "extreme_gpu_raymarch": {"score": 100, "value": 1500.0, "unit": "FPS (RT/AO)"},
-                },
+                "subtests": ex_subtests,
             },
         },
     )
@@ -321,6 +355,12 @@ hw.optional.arm.FEAT_SHA3: 1
     )
     assert empty_sub_resp.status_code == 400
 
+    flagged_subtests = {
+        "cpu_int_sieve": {"score": 1000, "value": 714.0, "unit": "M/s"},
+        "cpu_multi_compress": {"score": 95000, "value": 14615.0, "unit": "MB/s (8T)"},
+        "mem_seq_read": {"score": 4000, "value": 21.6, "unit": "GB/s"},
+        "gpu_shader_fp32": {"score": 8000, "value": 59.3, "unit": "FPS"},
+    }
     flagged_resp = client.post(
         "/api/v1/submissions",
         json={
@@ -328,7 +368,11 @@ hw.optional.arm.FEAT_SHA3: 1
             "mode": "overall",
             "client_version": "web-2.2",
             "bench_ticket": t2,
-            "proof_hash": compute_challenge_hash(start2["nonce"], start2["challenge_iters"]),
+            "proof_hash": compute_bound_proof_hash(
+                compute_challenge_hash(start2["nonce"], start2["challenge_iters"]),
+                "overall",
+                flagged_subtests,
+            ),
             "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 4096},
             "hardware": {"cpu_cores": 8, "ram_mb": 16384, "gpu_name": "Adreno 840", "gpu_backend": "WebGL2"},
             "scores": {
@@ -336,12 +380,7 @@ hw.optional.arm.FEAT_SHA3: 1
                 "cpu_multi": 95000,  # 95x on 8 cores -> physically impossible!
                 "memory": 4000,
                 "gpu": 8000,
-                "subtests": {
-                    "cpu_int_sieve": {"score": 1000, "value": 714.0, "unit": "M/s"},
-                    "cpu_multi_compress": {"score": 95000, "value": 14615.0, "unit": "MB/s (8T)"},
-                    "mem_seq_read": {"score": 4000, "value": 21.6, "unit": "GB/s"},
-                    "gpu_shader_fp32": {"score": 8000, "value": 59.3, "unit": "FPS"},
-                },
+                "subtests": flagged_subtests,
             },
         },
     )
@@ -742,6 +781,15 @@ def test_native_client_subtests_recomputed_and_not_auto_verified(client: TestCli
             json={"ticket": ticket, "stage": "native", "step_key": f"n_{idx}"},
         ).status_code == 200
 
+    native_subtests = {
+        "cpu_fp32_accelerate_1t": {"score": 100, "value": 100.0, "unit": "GFLOPS"},
+        "cpu_crypto_aes_sha": {"score": 100, "value": 1000.0, "unit": "MB/s"},
+        "cpu_multi_accelerate": {"score": 100, "value": 500.0, "unit": "GFLOPS"},
+        "mem_seq_read": {"score": 100, "value": 20.0, "unit": "GB/s"},
+        "gpu_metal_fp32": {"score": 100, "value": 1000.0, "unit": "GFLOPS (Metal)"},
+        "gpu_pso_compile": {"score": 100, "value": 19.0, "unit": "ms/PSO"},
+        "gpu_iosurface_blit": {"score": 100, "value": 20.0, "unit": "GB/s (IOSurface)"},
+    }
     resp = client.post(
         "/api/v1/submissions",
         json={
@@ -749,7 +797,11 @@ def test_native_client_subtests_recomputed_and_not_auto_verified(client: TestCli
             "mode": "overall",
             "client_version": "native-apple-1.0",
             "bench_ticket": ticket,
-            "proof_hash": compute_challenge_hash(start["nonce"], start["challenge_iters"]),
+            "proof_hash": compute_bound_proof_hash(
+                compute_challenge_hash(start["nonce"], start["challenge_iters"]),
+                "overall",
+                native_subtests,
+            ),
             "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 16384},
             "hardware": {
                 "dt_compatible": ["Mac17,11", "lenovo,baldur", "qcom,sm8850"],
@@ -763,15 +815,7 @@ def test_native_client_subtests_recomputed_and_not_auto_verified(client: TestCli
                 "cpu_multi": 100,
                 "memory": 100,
                 "gpu": 100,
-                "subtests": {
-                    "cpu_fp32_accelerate_1t": {"score": 100, "value": 100.0, "unit": "GFLOPS"},
-                    "cpu_crypto_aes_sha": {"score": 100, "value": 1000.0, "unit": "MB/s"},
-                    "cpu_multi_accelerate": {"score": 100, "value": 500.0, "unit": "GFLOPS"},
-                    "mem_seq_read": {"score": 100, "value": 20.0, "unit": "GB/s"},
-                    "gpu_metal_fp32": {"score": 100, "value": 1000.0, "unit": "GFLOPS (Metal)"},
-                    "gpu_pso_compile": {"score": 100, "value": 19.0, "unit": "ms/PSO"},
-                    "gpu_iosurface_blit": {"score": 100, "value": 20.0, "unit": "GB/s (IOSurface)"},
-                },
+                "subtests": native_subtests,
             },
         },
     )
@@ -818,3 +862,95 @@ def test_admin_token_constant_time_check(client: TestClient) -> None:
     assert client.get("/api/v1/admin/flagged").status_code == 401
     assert client.get("/api/v1/admin/flagged", headers={"X-Admin-Token": "wrong"}).status_code == 401
     assert client.get("/api/v1/admin/flagged", headers={"X-Admin-Token": "test_admin_secret_token"}).status_code == 200
+
+
+def test_security_headers_and_docs_csp_exemption(client: TestClient) -> None:
+    r = client.get("/", headers={"X-Forwarded-Proto": "https"})
+    assert r.status_code == 200
+    csp = r.headers.get("content-security-policy", "")
+    assert "script-src 'self' 'wasm-unsafe-eval' blob:" in csp
+    assert "worker-src 'self' blob:" in csp
+    # Ensure script-src specifically does NOT allow unsafe-inline or unsafe-eval
+    script_directive = next((d.strip() for d in csp.split(";") if d.strip().startswith("script-src")), "")
+    assert "unsafe-inline" not in script_directive
+    assert "'unsafe-eval'" not in script_directive
+    assert r.headers.get("strict-transport-security") == "max-age=31536000; includeSubDomains"
+    assert r.headers.get("x-content-type-options") == "nosniff"
+    assert r.headers.get("x-frame-options") == "SAMEORIGIN"
+    assert r.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+    assert "camera=()" in r.headers.get("permissions-policy", "")
+    assert r.headers.get("cache-control") == "no-cache"
+    # Verify no inline script remains in index.html
+    assert 'src="js/theme-init.js"' in r.text or 'src="js/theme-init.' in r.text
+
+    # Swagger UI docs remain accessible without strict SPA CSP breaking CDN scripts
+    r_docs = client.get("/docs", headers={"X-Forwarded-Proto": "https"})
+    assert r_docs.status_code == 200
+    assert "content-security-policy" not in r_docs.headers
+    assert r_docs.headers.get("strict-transport-security") == "max-age=31536000; includeSubDomains"
+
+
+def test_legacy_v1_ticket_compat_and_v2_missing_subtest_rejected(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login_user(client, monkeypatch)
+    start = client.post("/api/v1/bench/start", json={"mode": "cpu_single"}).json()
+    tkt = start["ticket"]
+    _backdate_ticket(app_main.db, tkt, seconds_ago=30)
+    for idx in range(3):
+        assert client.post("/api/v1/bench/heartbeat", json={"ticket": tkt, "stage": "cpu_single", "step_key": f"s{idx}"}).status_code == 200
+
+    # Simulate pre-deploy in-flight v1 ticket in DB
+    with app_main.db.connect() as conn:
+        conn.execute("UPDATE bench_tickets SET proof_version = 1 WHERE ticket = ?", (tkt,))
+
+    r_ok = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "cpu_single",
+            "client_version": "web-2.3",
+            "bench_ticket": tkt,
+            "proof_hash": compute_challenge_hash(start["nonce"], start["challenge_iters"]),
+            "os": {"family": "Linux", "version": "22.04", "page_size_bytes": 4096},
+            "hardware": {"cpu_cores": 8, "ram_mb": 16384, "gpu_name": "Test", "gpu_backend": "WebGL2"},
+            "scores": {
+                "cpu_single": 2800,
+                "subtests": {"cpu_int_sieve": {"score": 2800, "value": 2000.0, "unit": "MOPS"}},
+            },
+        },
+    )
+    assert r_ok.status_code == 201
+
+    # Fresh v2 ticket rejects dropping a subtest key after proof generation
+    _clear_rate_limits(app_main.db)
+    s2 = client.post("/api/v1/bench/start", json={"mode": "cpu_single"}).json()
+    t2 = s2["ticket"]
+    _backdate_ticket(app_main.db, t2, seconds_ago=30)
+    for idx in range(3):
+        client.post("/api/v1/bench/heartbeat", json={"ticket": t2, "stage": "cpu_single", "step_key": f"s{idx}"})
+    full_sub = {
+        "cpu_int_sieve": {"score": 2800, "value": 2000.0, "unit": "MOPS"},
+        "cpu_fp64_gemm": {"score": 3000, "value": 1.8, "unit": "GFLOPS"},
+    }
+    proof_for_full = compute_bound_proof_hash(
+        compute_challenge_hash(s2["nonce"], s2["challenge_iters"]),
+        "cpu_single",
+        full_sub,
+    )
+    r_drop = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "cpu_single",
+            "client_version": "web-2.3",
+            "bench_ticket": t2,
+            "proof_hash": proof_for_full,
+            "os": {"family": "Linux", "version": "22.04", "page_size_bytes": 4096},
+            "hardware": {"cpu_cores": 8, "ram_mb": 16384, "gpu_name": "Test", "gpu_backend": "WebGL2"},
+            "scores": {
+                "cpu_single": 2800,
+                "subtests": {"cpu_int_sieve": {"score": 2800, "value": 2000.0, "unit": "MOPS"}},
+            },
+        },
+    )
+    assert r_drop.status_code == 400
+    assert "checksum" in r_drop.json()["detail"].lower()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -90,6 +91,22 @@ def custom_swagger_ui(request: Request) -> HTMLResponse:
     prefix = auth.get_base_prefix(request)
     return get_swagger_ui_html(openapi_url=f"{prefix}/openapi.json", title="UniXNU-Bench API Docs")
 
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval' blob:; "
+    "worker-src 'self' blob:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob: https://avatars.githubusercontent.com; "
+    "media-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self' https://github.com; "
+    "frame-ancestors 'self'"
+)
+_HASHED_ASSET_RE = re.compile(r"/(js|styles)/[a-z0-9._-]+\.[0-9a-f]{10,}\.(js|css)$", re.I)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins) or ["*"],
@@ -97,6 +114,29 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    hdrs = response.headers
+    hdrs.setdefault("X-Content-Type-Options", "nosniff")
+    hdrs.setdefault("X-Frame-Options", "SAMEORIGIN")
+    hdrs.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    hdrs.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+    is_https = (request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
+    if is_https:
+        hdrs.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    path = request.url.path or ""
+    if not (path.endswith("/docs") or path.endswith("/redoc")):
+        hdrs.setdefault("Content-Security-Policy", CSP_POLICY)
+    if response.status_code == 200:
+        ctype = (hdrs.get("content-type") or "").lower()
+        if _HASHED_ASSET_RE.search(path):
+            hdrs.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif ctype.startswith("text/html") and not (path.endswith("/docs") or path.endswith("/redoc")):
+            hdrs["Cache-Control"] = "no-cache"
+    return response
 
 
 # ---- System & Auth ----

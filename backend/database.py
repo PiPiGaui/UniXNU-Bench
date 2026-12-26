@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import secrets
 import sqlite3
@@ -14,7 +15,9 @@ from .anticheat import (
     CHALLENGE_ITERS,
     MIN_HEARTBEATS,
     MIN_RUN_DURATION_SEC,
+    PROOF_VERSION,
     audit_submission_integrity,
+    compute_bound_proof_hash,
     compute_challenge_hash,
     server_recompute_scores,
 )
@@ -118,6 +121,7 @@ CREATE TABLE IF NOT EXISTS bench_tickets (
     nonce TEXT NOT NULL DEFAULT '',
     challenge_iters INTEGER NOT NULL DEFAULT 3000,
     expected_hash TEXT NOT NULL DEFAULT '',
+    proof_version INTEGER NOT NULL DEFAULT 1,
     min_duration_sec REAL NOT NULL DEFAULT 11.0,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
@@ -242,6 +246,7 @@ class Database:
             _ensure_col("bench_tickets", "nonce", "nonce TEXT NOT NULL DEFAULT ''")
             _ensure_col("bench_tickets", "challenge_iters", "challenge_iters INTEGER NOT NULL DEFAULT 3000")
             _ensure_col("bench_tickets", "expected_hash", "expected_hash TEXT NOT NULL DEFAULT ''")
+            _ensure_col("bench_tickets", "proof_version", "proof_version INTEGER NOT NULL DEFAULT 1")
             _ensure_col("bench_tickets", "min_duration_sec", "min_duration_sec REAL NOT NULL DEFAULT 11.0")
             _ensure_col("bench_tickets", "consumed_at", "consumed_at TEXT NOT NULL DEFAULT ''")
             _ensure_col("bench_tickets", "heartbeats_json", "heartbeats_json TEXT NOT NULL DEFAULT '[]'")
@@ -478,13 +483,13 @@ class Database:
                 """
                 INSERT INTO bench_tickets (
                     ticket, github_id, github_login, session_hash, browser_ua_hash, client_ip,
-                    mode, nonce, challenge_iters, expected_hash, min_duration_sec,
+                    mode, nonce, challenge_iters, expected_hash, proof_version, min_duration_sec,
                     created_at, expires_at, consumed_at, heartbeats_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '[]')
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '[]')
                 """,
                 (
                     ticket, github_id, github_login, session_hash, browser_ua_hash, client_ip,
-                    mode, nonce, iters, expected_hash, min_dur,
+                    mode, nonce, iters, expected_hash, PROOF_VERSION, min_dur,
                     now.isoformat(), expires,
                 ),
             )
@@ -492,6 +497,7 @@ class Database:
             "ticket": ticket,
             "nonce": nonce,
             "challenge_iters": iters,
+            "proof_version": PROOF_VERSION,
             "min_duration_sec": min_dur,
             "expires_at": expires,
             "mode": mode,
@@ -535,6 +541,7 @@ class Database:
         github_id: int,
         mode: str,
         proof_hash: str,
+        subtests: dict[str, Any] | None = None,
         session_hash: str = "",
         browser_ua_hash: str = "",
     ) -> float:
@@ -568,8 +575,17 @@ class Database:
                 )
 
             expected = str(row["expected_hash"] or "")
-            if expected and proof_hash.strip().lower() != expected.lower():
-                raise ValueError("Verifiable compute proof checksum mismatch — benchmark workload was not genuinely executed.")
+            if expected:
+                proof_ver = int(row["proof_version"] or 1) if "proof_version" in row.keys() else 1
+                target = (
+                    compute_bound_proof_hash(expected, mode, subtests or {})
+                    if proof_ver >= 2
+                    else expected.lower()
+                )
+                if not hmac.compare_digest(proof_hash.strip().lower(), target.lower()):
+                    raise ValueError(
+                        "Verifiable compute proof checksum mismatch — payload tampered or benchmark workload was not genuinely executed."
+                    )
 
             hbs = json.loads(row["heartbeats_json"] or "[]")
             min_hb = int(MIN_HEARTBEATS.get(mode, 2))
@@ -851,6 +867,7 @@ class Database:
             github_id=gh_id,
             mode=payload.mode,
             proof_hash=payload.proof_hash.strip(),
+            subtests=raw_subtests,
             session_hash=session_hash,
             browser_ua_hash=browser_ua_hash,
         )

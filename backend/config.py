@@ -22,6 +22,16 @@ def _load_session_secret() -> str:
     return secrets.token_hex(32)
 
 
+def _resolve_frontend_dir() -> Path:
+    explicit = os.getenv("UNIXNU_BENCH_FRONTEND_DIR", "").strip()
+    if explicit:
+        return Path(explicit)
+    built = ROOT_DIR / "dist" / "frontend"
+    if (built / "index.html").exists():
+        return built
+    return ROOT_DIR / "frontend"
+
+
 @dataclass(frozen=True)
 class Settings:
     host: str = os.getenv("UNIXNU_BENCH_HOST", "0.0.0.0")
@@ -54,7 +64,7 @@ class Settings:
     bench_version: str = "v2.3"
 
     soc_db_dir: Path = ROOT_DIR / "soc-db"
-    frontend_dir: Path = ROOT_DIR / "frontend"
+    frontend_dir: Path = _resolve_frontend_dir()
 
     @property
     def oauth_configured(self) -> bool:

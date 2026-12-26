@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from statistics import median
@@ -31,6 +32,9 @@ MIN_HEARTBEATS: dict[str, int] = {
 # Sequential SHA-256 chain iterations (fast ~3ms in CPython, strictly sequential Proof-of-Execution in JS)
 CHALLENGE_ITERS = 3000
 
+# Proof protocol version (v2 binds the sequential PoE hash to mode + measured subtest payload)
+PROOF_VERSION = 2
+
 # Anti-bot GitHub account age gate (bypassed if user owns any UniXNU-* adapted repository)
 MIN_GITHUB_ACCOUNT_AGE_DAYS = 14
 
@@ -52,6 +56,30 @@ def compute_challenge_hash(nonce: str, iters: int = CHALLENGE_ITERS) -> str:
     for i in range(1, iters + 1):
         h = hashlib.sha256(h + f":{i}".encode("ascii")).digest()
     return h.hex()
+
+
+def canonical_payload_string(mode: str, subtests: dict[str, Any]) -> str:
+    """Deterministic UTF-8 representation of mode and measured subtests (key, milli-value, unit)."""
+    parts = [f"mode={str(mode or '').strip()}"]
+    for key in sorted(subtests.keys()):
+        item = subtests.get(key) or {}
+        try:
+            val = float(item.get("value", 0.0))
+        except (TypeError, ValueError):
+            val = 0.0
+        if not math.isfinite(val) or val < 0.0:
+            val = 0.0
+        milli = int(math.floor(val * 1000.0 + 0.5))
+        unit = str(item.get("unit", "")).strip()
+        parts.append(f"{key}={milli}:{unit}")
+    return "\n".join(parts)
+
+
+def compute_bound_proof_hash(base_hash: str, mode: str, subtests: dict[str, Any]) -> str:
+    """Bind sequential PoE hash to the measured subtest payload to block in-transit tampering."""
+    payload_digest = hashlib.sha256(canonical_payload_string(mode, subtests).encode("utf-8")).hexdigest()
+    material = f"{base_hash.strip().lower()}:{payload_digest}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def check_github_account_eligible(user: dict[str, Any]) -> tuple[bool, str]:

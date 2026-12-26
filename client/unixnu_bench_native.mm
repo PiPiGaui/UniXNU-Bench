@@ -339,6 +339,25 @@ static NSString *compute_challenge_hash(NSString *nonce, int iters) {
     return [NSString stringWithUTF8String:hex];
 }
 
+static NSString *compute_bound_proof_hash(NSString *baseHash, NSString *mode, NSDictionary *subtests) {
+    NSArray<NSString *> *keys = [[subtests allKeys] sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [a compare:b options:NSLiteralSearch];
+    }];
+    NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithCapacity:keys.count + 1];
+    [parts addObject:[NSString stringWithFormat:@"mode=%@", mode ?: @""]];
+    for (NSString *k in keys) {
+        NSDictionary *item = subtests[k];
+        double val = [item[@"value"] doubleValue];
+        long long milli = uxb_milli_round(val);
+        NSString *unit = [[item[@"unit"] ?: @"" description] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        [parts addObject:[NSString stringWithFormat:@"%@=%lld:%@", k, milli, unit]];
+    }
+    NSString *canonical = [parts componentsJoinedByString:@"\n"];
+    char outHex[65];
+    uxb_bind_proof_hash_hex(baseHash.UTF8String ?: "", canonical.UTF8String ?: "", outHex);
+    return [NSString stringWithUTF8String:outHex];
+}
+
 static NSDictionary *post_json_sync(NSString *baseUrl, NSString *relPath, NSString *githubToken, NSDictionary *body, NSInteger *outStatus) {
     NSString *endpoint = [baseUrl hasSuffix:@"/"]
         ? [baseUrl stringByAppendingString:relPath]
@@ -399,6 +418,7 @@ int main(int argc, const char *argv[]) {
         NSString *benchTicket = @"";
         NSString *benchNonce = @"";
         int challengeIters = 0;
+        int proofVersion = 1;
         double minDurationSec = 0.0;
         double runStartSec = now_sec();
         if (uploadUrl) {
@@ -412,6 +432,7 @@ int main(int argc, const char *argv[]) {
             benchTicket = startResp[@"ticket"];
             benchNonce = startResp[@"nonce"] ?: @"";
             challengeIters = [startResp[@"challenge_iters"] intValue];
+            proofVersion = startResp[@"proof_version"] ? [startResp[@"proof_version"] intValue] : 1;
             minDurationSec = [startResp[@"min_duration_sec"] doubleValue];
             runStartSec = now_sec();
         }
@@ -474,7 +495,8 @@ int main(int argc, const char *argv[]) {
 
         NSString *proofHash = @"";
         if (uploadUrl) {
-            proofHash = compute_challenge_hash(benchNonce, challengeIters);
+            NSString *baseHash = compute_challenge_hash(benchNonce, challengeIters);
+            proofHash = proofVersion >= 2 ? compute_bound_proof_hash(baseHash, @"overall", subtests) : baseHash;
             double elapsed = now_sec() - runStartSec;
             if (minDurationSec > 0.0 && elapsed < minDurationSec) {
                 unsigned int waitSec = (unsigned int)ceil(minDurationSec - elapsed + 1.0);
