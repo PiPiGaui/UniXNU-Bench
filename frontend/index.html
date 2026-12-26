@@ -3,9 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UniXNU Bench · Open-Source Cross-Platform Hardware Benchmark</title>
-  <meta name="description" content="Open-source cross-platform hardware benchmark & verified leaderboard for UniXNU, macOS (Apple & Hackintosh), iPadOS, iOS, Android, HarmonyOS, Windows (x64 & WoA), and Linux." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Cpath d='M8 21.5L13 11l3.8 6 2.7-3.8L24 21.5' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta name="color-scheme" content="light dark" />
+  <title>UniXNU Bench</title>
+  <meta name="description" content="Cross-platform hardware benchmark and leaderboard." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317171b'/%3E%3Cpath d='M8 21.5L13 11l3.8 6 2.7-3.8L24 21.5' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("unixnu_bench_theme");
+        var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="styles/layout.css" />
   <link rel="stylesheet" href="styles/components.css" />
@@ -15,22 +25,22 @@
     <div class="container topbar-inner">
       <a href="./" class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
-            <rect x="1.5" y="1.5" width="25" height="25" rx="7" fill="#141413" />
-            <path d="M7.5 18.5L11.8 10.2l3.3 5.3 2.3-3.1 3.4 6.1" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+            <path d="M4.5 16.5L9 7.5l3.5 5.5 2.5-3.2L19.5 16.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </span>
         <span class="brand-text">
           <span class="brand-name">UniXNU <span>Bench</span></span>
-          <span class="brand-tag">UniXNU · macOS · Windows / WoA · Android · HarmonyOS · Linux · v2.3</span>
+          <span class="brand-tag">v2.3</span>
         </span>
       </a>
 
       <div class="topbar-actions">
         <div id="auth-slot" class="auth-slot"></div>
-        <a href="docs" target="_blank" rel="noopener" class="icon-pill" title="OpenAPI">API</a>
+        <a href="docs" target="_blank" rel="noopener" class="icon-pill" title="API">API</a>
         <a href="https://github.com/PiPiGaui/UniXNU-Bench" target="_blank" rel="noopener" class="icon-pill" title="GitHub">GitHub</a>
-        <button type="button" class="icon-pill" id="lang-toggle" title="Switch language">EN</button>
+        <button type="button" class="icon-pill" id="lang-toggle" title="Language">EN</button>
+        <button type="button" class="icon-pill icon-only" id="theme-toggle" title="Theme" aria-label="Theme"></button>
       </div>
     </div>
   </header>
@@ -43,12 +53,12 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <span class="footer-brand">UniXNU-Bench</span>
+        <span class="footer-brand">UniXNU Bench</span>
         <span class="footer-sep">·</span>
-        <span id="footer-copy">开源跨平台硬件跑分榜 · 支持 UniXNU / 白苹果 / 黑苹果 / Windows / WoA / 安卓 / 鸿蒙 / Linux</span>
+        <span id="footer-copy">开源跨平台硬件基准测试</span>
       </div>
       <div class="footer-links">
-        <a href="docs" target="_blank" rel="noopener">OpenAPI</a>
+        <a href="docs" target="_blank" rel="noopener">API</a>
         <a href="https://github.com/PiPiGaui/UniXNU-Bench" target="_blank" rel="noopener">Source</a>
         <a href="https://github.com/UniXNU/UniXNU" target="_blank" rel="noopener">UniXNU</a>
       </div>

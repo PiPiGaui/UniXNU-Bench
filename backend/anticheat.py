@@ -37,6 +37,7 @@ MIN_GITHUB_ACCOUNT_AGE_DAYS = 14
 # Rate limits (SQLite-backed across workers)
 RATE_LIMITS = {
     "probe_create_user": (12, 3600),      # 12 probe sessions / user / hour
+    "probe_report_ip": (30, 3600),        # 30 probe reports / IP / hour
     "bench_start_user": (10, 3600),       # 10 bench starts / user / hour
     "bench_start_ip": (20, 3600),         # 20 bench starts / IP / hour
     "submit_cooldown_user": (1, 90),      # max 1 submit / user / 90s
@@ -87,14 +88,21 @@ def _geo_mean(nums: list[int]) -> int | None:
 
 # Canonical server-side subtest score formulas (recomputed from raw measured `value`, ignoring forged client scores)
 # Uncapped ceilings so high-end x86/ARM64/desktop GPUs (RTX 5090, Threadripper, M4 Max, etc.) score freely.
-def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
-    v = max(0.0, float(value))
+def recompute_subtest_score(key: str, value: float, fallback_score: int, unit: str = "") -> int:
+    import math
+    import re
+
+    v = float(value)
+    if not math.isfinite(v) or v < 0.0:
+        return 80
     if key == "cpu_int_sieve":
         return _clamp_score(v * 1.4, 500000)
     if key == "cpu_fp64_gemm":
         return _clamp_score(v * 1680.0, 500000)
     if key == "cpu_fp32_nbody":
         return _clamp_score(v * 580.0, 500000)
+    if key == "cpu_fp32_accelerate_1t":
+        return _clamp_score(v * 19.0, 500000)
     if key == "cpu_wasm_native":
         return _clamp_score(v * 0.46, 500000)
     if key == "cpu_crypto_aes_sha":
@@ -107,10 +115,17 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
         return _clamp_score(v * 1000.0 * 0.24)
     if key == "cpu_multi_fp64":
         return _clamp_score(v * 620.0)
+    if key == "cpu_multi_accelerate":
+        return _clamp_score(v * 13.0)
     if key == "cpu_multi_raytrace":
         return _clamp_score(v * 68.0)
     if key == "cpu_multi_compress":
         return _clamp_score(v * 6.5)
+    if key == "cpu_multi_sustained":
+        m_gf = re.search(r"([\d.]+)\s*GF\b", str(unit or ""), re.I)
+        if m_gf:
+            return _clamp_score(float(m_gf.group(1)) * 450.0, 1000000)
+        return max(80, min(int(fallback_score), 50000))
     if key == "mem_seq_read":
         return _clamp_score(v * 185.0, 500000)
     if key == "mem_seq_write":
@@ -118,15 +133,17 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
     if key == "mem_stream_triad":
         return _clamp_score(v * 210.0, 500000)
     if key == "mem_cache_staircase":
-        return _clamp_score(420000.0 / max(v, 5.0), 500000)
+        return _clamp_score(420000.0 / max(v, 5.0), 500000) if v > 0 else 80
     if key == "mem_multi_bw":
         return _clamp_score(v * 85.0, 500000)
     if key == "apple_storage_io":
         return _clamp_score(v * 14.0, 200000) if v > 0 else 400
     if key == "apple_audio_dsp":
         return _clamp_score(v * 68.0, 200000) if v > 0 else 300
+    if key == "apple_vsync_compositor":
+        return max(80, min(int(fallback_score), 12000))
     if key == "gpu_pso_compile":
-        return _clamp_score(95000.0 / max(v, 1.0))
+        return _clamp_score(95000.0 / max(v, 1.0)) if v > 0 else 80
     if key == "gpu_shader_fp32":
         return _clamp_score(v * 135.0)
     if key == "gpu_raymarch_3d":
@@ -135,12 +152,21 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
         return _clamp_score(v * 260.0)
     if key == "gpu_texture_fill":
         return _clamp_score(v * 9200.0)
+    if key == "gpu_metal_fp32":
+        return _clamp_score(v * 5.2)
+    if key == "gpu_iosurface_blit":
+        return _clamp_score(v * 160.0)
     if key == "gpu_webgpu_compute":
         return _clamp_score(v * 36.0)
     if key == "extreme_cpu_fp64":
         return _clamp_score(v * 640.0)
     if key == "extreme_cpu_wasm_crypto":
         return _clamp_score(v * 650.0)
+    if key == "extreme_cpu_torture":
+        m_gf = re.search(r"([\d.]+)\s*GF\b", str(unit or ""), re.I)
+        if m_gf:
+            return _clamp_score(float(m_gf.group(1)) * 680.0, 1000000)
+        return max(80, min(int(fallback_score), 80000))
     if key == "extreme_gpu_fp32_burn":
         return _clamp_score(v * 10.0)
     if key == "extreme_gpu_raymarch":
@@ -149,17 +175,16 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
         return _clamp_score(v * 1800.0)
     if key == "extreme_gpu_webgpu_tflops":
         return _clamp_score(v * 10.0)
-    # cpu_multi_sustained, extreme_cpu_torture & apple_vsync_compositor have composite formulas -> generous sanity clamp
-    return max(80, min(fallback_score, 50000000))
+    return max(80, min(int(fallback_score), 100000))
 
 
 CPU_1T_KEYS = {
-    "cpu_int_sieve", "cpu_fp64_gemm", "cpu_fp32_nbody", "cpu_wasm_native",
-    "cpu_crypto_aes_sha", "cpu_compress_json", "cpu_raytrace_1t",
+    "cpu_int_sieve", "cpu_fp64_gemm", "cpu_fp32_nbody", "cpu_fp32_accelerate_1t",
+    "cpu_wasm_native", "cpu_crypto_aes_sha", "cpu_compress_json", "cpu_raytrace_1t",
 }
 CPU_NT_KEYS = {
-    "cpu_multi_int_crypto", "cpu_multi_fp64", "cpu_multi_raytrace",
-    "cpu_multi_compress", "cpu_multi_sustained",
+    "cpu_multi_int_crypto", "cpu_multi_fp64", "cpu_multi_accelerate",
+    "cpu_multi_raytrace", "cpu_multi_compress", "cpu_multi_sustained",
 }
 MEM_KEYS = {
     "mem_seq_read", "mem_seq_write", "mem_stream_triad",
@@ -167,7 +192,8 @@ MEM_KEYS = {
 }
 GPU_KEYS = {
     "gpu_pso_compile", "gpu_shader_fp32", "gpu_raymarch_3d",
-    "gpu_geometry_tris", "gpu_texture_fill", "gpu_webgpu_compute",
+    "gpu_geometry_tris", "gpu_texture_fill", "gpu_metal_fp32",
+    "gpu_iosurface_blit", "gpu_webgpu_compute",
 }
 EXTREME_CPU_KEYS = {
     "extreme_cpu_fp64", "extreme_cpu_wasm_crypto", "extreme_cpu_torture",
@@ -201,7 +227,8 @@ def server_recompute_scores(
     for k, item in subtests.items():
         val = float(item.get("value", 0))
         fb = int(item.get("score", 100))
-        sc = recompute_subtest_score(k, val, fb)
+        unit = str(item.get("unit", ""))
+        sc = recompute_subtest_score(k, val, fb, unit)
         rebuilt[k] = {**item, "score": sc}
         if k in CPU_1T_KEYS:
             b_1t.append(sc)
@@ -266,12 +293,18 @@ def audit_submission_integrity(
         if ratio > max_ratio:
             flags.append(f"Impossible SMP scaling ({ratio:.1f}x on {cpu_cores} cores, limit {max_ratio:.1f}x)")
 
-    # 2. Extreme single-core subtest anomaly (e.g. one hand-edited/clock-spoofed subtest)
-    s1_scores = [int(subtests[k]["score"]) for k in CPU_1T_KEYS if k in subtests]
-    if len(s1_scores) >= 4:
-        med = max(1.0, float(median(s1_scores)))
-        if max(s1_scores) / med > 14.0:
-            flags.append(f"Abnormal CPU 1T subtest outlier ({max(s1_scores)} vs median {int(med)})")
+    # 2. Extreme subtest anomaly (single hand-edited / clock-spoofed subtest)
+    for label, keyset, min_n, max_ratio in (
+        ("CPU 1T", CPU_1T_KEYS, 4, 14.0),
+        ("CPU NT", CPU_NT_KEYS, 3, 14.0),
+        ("Memory", MEM_KEYS, 3, 18.0),
+        ("GPU", GPU_KEYS, 3, 20.0),
+    ):
+        vals = [int(subtests[k]["score"]) for k in keyset if k in subtests]
+        if len(vals) >= min_n:
+            med = max(1.0, float(median(vals)))
+            if max(vals) / med > max_ratio:
+                flags.append(f"Abnormal {label} subtest outlier ({max(vals)} vs median {int(med)})")
 
     # 3. Sanity ceilings (scaled by GPU count so 4x/8x Blackwell/H200 clusters score freely while forged overflows get caught)
     if cpu_single and cpu_single > 150000:
@@ -280,6 +313,8 @@ def audit_submission_integrity(
         flags.append(f"CPU multi score exceeds physical ceiling ({cpu_multi})")
     if memory and memory > 1000000:
         flags.append(f"Memory score exceeds physical ceiling ({memory})")
+    if gpu and gpu > 2000000 * g_cnt:
+        flags.append(f"GPU score exceeds physical ceiling ({gpu})")
     if "gpu_webgpu_compute" in subtests and float(subtests["gpu_webgpu_compute"].get("value", 0)) > 200000 * g_cnt:
         flags.append(f"GPU compute value exceeds realistic ceiling ({subtests['gpu_webgpu_compute'].get('value')} GFLOPS)")
     if "extreme_gpu_webgpu_tflops" in subtests and float(subtests["extreme_gpu_webgpu_tflops"].get("value", 0)) > 200000 * g_cnt:

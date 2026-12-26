@@ -29,8 +29,24 @@ function detectOsFromBrowser(uaHints) {
     return { family: "iOS", version: m ? m[1].replace(/_/g, ".") : "" };
   }
   if (/Macintosh|Mac OS X/i.test(ua) || /Mac/i.test(plat) || hintPlat === "macos") {
+    const pv = (uaHints?.platformVersion || "").trim();
+    if (pv) {
+      const parts = pv.split(".").map((n) => parseInt(n, 10));
+      if (!Number.isNaN(parts[0]) && parts[0] >= 11) {
+        const ver = parts[2] > 0 ? `${parts[0]}.${parts[1] || 0}.${parts[2]}` : `${parts[0]}.${parts[1] || 0}`;
+        return { family: "macOS", version: ver };
+      }
+      if (!Number.isNaN(parts[0]) && parts[0] > 0 && pv !== "10.15.7" && pv !== "10.15.7.0") {
+        return { family: "macOS", version: pv.replace(/\.0$/, "") };
+      }
+    }
     const m = ua.match(/Mac OS X\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
-    return { family: "macOS", version: m ? m[1].replace(/_/g, ".") : "" };
+    const uaVer = m ? m[1].replace(/_/g, ".") : "";
+    // Browsers freeze UA at 10.15.7 on macOS 11+ (Safari/Firefox omit userAgentData)
+    if (!uaVer || uaVer === "10.15.7") {
+      return { family: "macOS", version: "" };
+    }
+    return { family: "macOS", version: uaVer };
   }
   if (/Windows NT|Win64|Win32/i.test(ua) || /^Win/i.test(plat) || hintPlat === "windows") {
     const pvMajor = parseInt((uaHints?.platformVersion || "").split(".")[0], 10);
@@ -219,24 +235,25 @@ async function detectVideoCodecs() {
   for (const c of candidates) {
     let status = "unsupported";
     try {
-      if (typeof VideoDecoder !== "undefined" && VideoDecoder.isConfigSupported) {
-        const hw = await VideoDecoder.isConfigSupported({
-          codec: c.wc,
-          codedWidth: 1920,
-          codedHeight: 1080,
-          hardwareAcceleration: "prefer-hardware",
+      if (navigator.mediaCapabilities?.decodingInfo) {
+        const info = await navigator.mediaCapabilities.decodingInfo({
+          type: "file",
+          video: { contentType: c.mime, width: 1920, height: 1080, bitrate: 8000000, framerate: 60 },
         });
-        if (hw.supported) status = "hw";
+        if (info.supported) status = info.powerEfficient ? "hw" : "sw";
       }
     } catch {}
     if (status === "unsupported") {
       try {
-        if (navigator.mediaCapabilities?.decodingInfo) {
-          const info = await navigator.mediaCapabilities.decodingInfo({
-            type: "file",
-            video: { contentType: c.mime, width: 1920, height: 1080, bitrate: 8000000, framerate: 60 },
+        if (typeof VideoDecoder !== "undefined" && VideoDecoder.isConfigSupported) {
+          const res = await VideoDecoder.isConfigSupported({
+            codec: c.wc,
+            codedWidth: 1920,
+            codedHeight: 1080,
+            hardwareAcceleration: "no-preference",
           });
-          if (info.supported) status = info.powerEfficient ? "hw" : "sw";
+          // WebCodecs does not prove hardware offload when prefer-hardware falls back to SW
+          if (res.supported) status = "sw";
         }
       } catch {}
     }
@@ -252,14 +269,14 @@ function measureRefreshRateHz() {
     const timeout = setTimeout(() => {
       cancelAnimationFrame(rafId);
       resolve(60);
-    }, 650);
+    }, 900);
 
     function step(ts) {
       times.push(ts);
-      if (times.length >= 22) {
+      if (times.length >= 34) {
         clearTimeout(timeout);
         const deltas = [];
-        for (let i = 1; i < times.length; i++) {
+        for (let i = 5; i < times.length; i++) {
           const d = times[i] - times[i - 1];
           if (d > 2 && d < 60) deltas.push(d);
         }

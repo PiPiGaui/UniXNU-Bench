@@ -58,7 +58,7 @@ class HardwareProbe(BaseModel):
 
 class SubtestMetric(BaseModel):
     score: int = Field(ge=1, le=50000000)
-    value: float = Field(ge=0)
+    value: float = Field(ge=0, allow_inf_nan=False)
     unit: str = Field(min_length=1, max_length=24)
 
 

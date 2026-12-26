@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -61,7 +62,7 @@ def _enforce_rate_limit(bucket: str, actor_key: str, *, record: bool = True) -> 
 def _require_admin(x_admin_token: str | None) -> None:
     if not settings.admin_token:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin API is disabled (set UNIXNU_BENCH_ADMIN_TOKEN)")
-    if x_admin_token != settings.admin_token:
+    if not x_admin_token or not hmac.compare_digest(x_admin_token, settings.admin_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
 
 
@@ -473,6 +474,7 @@ async def api_get_probe_session(token: str, request: Request, response: Response
 
 @app.post("/api/v1/probe/session/{token}/report", tags=["probe"])
 async def api_report_probe_session(token: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit("probe_report_ip", auth.get_client_ip(request))
     existing = db.get_probe_session(token)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session not found or expired")
@@ -660,6 +662,7 @@ def api_stats() -> dict[str, Any]:
 @app.get("/api/v1/leaderboard", tags=["leaderboard"])
 def api_leaderboard(
     category: str = Query(default="overall", pattern="^(overall|cpu_single|cpu_multi|memory|gpu|extreme|newest)$"),
+    scope: str = Query(default="all", pattern="^(unixnu|desktop|all)$"),
     os_family: str | None = Query(default=None),
     soc: str | None = Query(default=None),
     page_size: int | None = Query(default=None),
@@ -673,6 +676,7 @@ def api_leaderboard(
 ) -> dict[str, Any]:
     return db.query_leaderboard(
         category=category,
+        scope=scope,
         os_family=os_family,
         soc_id=soc,
         page_size=page_size,
@@ -727,6 +731,8 @@ def api_catalog_socs(q: str | None = Query(default=None, max_length=64)) -> dict
 if settings.frontend_dir.exists():
     app.mount("/styles", StaticFiles(directory=str(settings.frontend_dir / "styles")), name="styles")
     app.mount("/js", StaticFiles(directory=str(settings.frontend_dir / "js")), name="js")
+    if (settings.frontend_dir / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=str(settings.frontend_dir / "assets")), name="assets")
 
 
 @app.get("/", include_in_schema=False)
