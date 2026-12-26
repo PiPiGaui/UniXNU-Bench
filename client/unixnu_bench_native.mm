@@ -36,6 +36,8 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+#include "bench_core.h"
+
 // ---- Minimal dlopen IOKit bindings (works cleanly across macOS, iPadOS, and iOS) ----
 typedef uint32_t io_object_t;
 typedef io_object_t io_registry_entry_t;
@@ -305,12 +307,9 @@ static NSDictionary *bench_metal_native(NSString *backendOverride) {
         CFRelease(surf);
     }
 
-    int gpuFp32Score = (int)fmax(80.0, fmin(2000000.0, round(gflops * 5.2)));
-    int gpuScore = gpuFp32Score;
-    if (iosurfaceOk && iosurfaceGBs > 0.0) {
-        int blitScore = (int)fmax(80.0, fmin(2000000.0, round(iosurfaceGBs * 160.0)));
-        gpuScore = (int)round(sqrt((double)gpuFp32Score * (double)blitScore));
-    }
+    int gpuFp32Score = uxb_score_gpu_fp32(gflops);
+    int blitScore = (iosurfaceOk && iosurfaceGBs > 0.0) ? uxb_score_gpu_blit(iosurfaceGBs) : 0;
+    int gpuScore = uxb_score_gpu_composite(gpuFp32Score, blitScore, iosurfaceOk && iosurfaceGBs > 0.0);
     return @{
         @"available": @YES,
         @"gpu_name": gpuName,
@@ -335,20 +334,9 @@ static NSDictionary *probe_videotoolbox(void) {
 }
 
 static NSString *compute_challenge_hash(NSString *nonce, int iters) {
-    NSData *nonceData = [nonce dataUsingEncoding:NSUTF8StringEncoding];
-    uint8_t digest[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256(nonceData.bytes, (CC_LONG)nonceData.length, digest);
-    uint8_t buf[CC_SHA256_DIGEST_LENGTH + 32];
-    for (int i = 1; i <= iters; i++) {
-        memcpy(buf, digest, CC_SHA256_DIGEST_LENGTH);
-        int slen = snprintf((char *)(buf + CC_SHA256_DIGEST_LENGTH), 32, ":%d", i);
-        CC_SHA256(buf, (CC_LONG)(CC_SHA256_DIGEST_LENGTH + slen), digest);
-    }
-    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-        [hex appendFormat:@"%02x", digest[i]];
-    }
-    return hex;
+    char hex[65];
+    uxb_compute_challenge_hash_hex(nonce.UTF8String ?: "", iters, hex);
+    return [NSString stringWithUTF8String:hex];
 }
 
 static NSDictionary *post_json_sync(NSString *baseUrl, NSString *relPath, NSString *githubToken, NSDictionary *body, NSInteger *outStatus) {
@@ -463,24 +451,24 @@ int main(int argc, const char *argv[]) {
         NSDictionary *codecs = probe_videotoolbox();
         send_heartbeat(uploadUrl, githubToken, benchTicket, @"gpu", @"gpu_metal_fp32");
 
-        int cpuSingle = (int)fmax(80.0, fmin(500000.0, round(singleGF * 19.0)));
-        int cpuMulti = (int)fmax(80.0, fmin(2000000.0, round(multiGF * 13.0)));
-        int memScore = (int)fmax(80.0, fmin(500000.0, round(memGBs * 185.0)));
+        int cpuSingle = uxb_score_cpu_single(singleGF);
+        int cpuMulti = uxb_score_cpu_multi(multiGF);
+        int memScore = uxb_score_mem_seq(memGBs);
         id gpuScore = [metal[@"available"] boolValue] ? metal[@"score"] : [NSNull null];
 
         NSMutableDictionary *subtests = [@{
             @"cpu_fp32_accelerate_1t": @{@"score": @(cpuSingle), @"value": @(round(singleGF * 10.0) / 10.0), @"unit": @"GFLOPS"},
-            @"cpu_crypto_aes_sha": @{@"score": @((int)fmax(80.0, round(cryptoMBs * 1.8))), @"value": @(round(cryptoMBs)), @"unit": @"MB/s"},
+            @"cpu_crypto_aes_sha": @{@"score": @(uxb_score_cpu_crypto(cryptoMBs)), @"value": @(round(cryptoMBs)), @"unit": @"MB/s"},
             @"cpu_multi_accelerate": @{@"score": @(cpuMulti), @"value": @(round(multiGF * 10.0) / 10.0), @"unit": @"GFLOPS"},
             @"mem_seq_read": @{@"score": @(memScore), @"value": @(round(memGBs * 10.0) / 10.0), @"unit": @"GB/s"},
-            @"mem_cache_staircase": @{@"score": @((int)fmax(80.0, round(420000.0 / fmax(dramNs, 5.0)))), @"value": @(round(dramNs * 10.0) / 10.0), @"unit": @"ns (DRAM)"},
+            @"mem_cache_staircase": @{@"score": @(uxb_score_dram_latency(dramNs)), @"value": @(round(dramNs * 10.0) / 10.0), @"unit": @"ns (DRAM)"},
         } mutableCopy];
 
         if ([metal[@"available"] boolValue]) {
             subtests[@"gpu_metal_fp32"] = @{@"score": metal[@"fp32_score"], @"value": metal[@"gflops"], @"unit": @"GFLOPS (Metal)"};
-            subtests[@"gpu_pso_compile"] = @{@"score": @((int)fmax(80.0, round(95000.0 / fmax([metal[@"pso_ms"] doubleValue], 1.0)))), @"value": metal[@"pso_ms"], @"unit": @"ms/PSO"};
+            subtests[@"gpu_pso_compile"] = @{@"score": @(uxb_score_gpu_pso([metal[@"pso_ms"] doubleValue])), @"value": metal[@"pso_ms"], @"unit": @"ms/PSO"};
             if ([metal[@"iosurface_ok"] boolValue]) {
-                subtests[@"gpu_iosurface_blit"] = @{@"score": @((int)fmax(80.0, round([metal[@"iosurface_gbs"] doubleValue] * 160.0))), @"value": metal[@"iosurface_gbs"], @"unit": @"GB/s (IOSurface)"};
+                subtests[@"gpu_iosurface_blit"] = @{@"score": @(uxb_score_gpu_blit([metal[@"iosurface_gbs"] doubleValue])), @"value": metal[@"iosurface_gbs"], @"unit": @"GB/s (IOSurface)"};
             }
         }
 
