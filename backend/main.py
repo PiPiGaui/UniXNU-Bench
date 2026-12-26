@@ -731,6 +731,8 @@ def api_catalog_socs(q: str | None = Query(default=None, max_length=64)) -> dict
 if settings.frontend_dir.exists():
     app.mount("/styles", StaticFiles(directory=str(settings.frontend_dir / "styles")), name="styles")
     app.mount("/js", StaticFiles(directory=str(settings.frontend_dir / "js")), name="js")
+    if (settings.frontend_dir / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=str(settings.frontend_dir / "assets")), name="assets")
 
 
 @app.get("/", include_in_schema=False)

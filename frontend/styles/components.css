@@ -2547,3 +2547,169 @@
   .subtest-row { grid-template-columns: 125px 1fr 56px; }
   .subtest-raw { display: none; }
 }
+
+/* ==========================================================================
+   Rust Crab Anti-Stat-Padding Easter Egg Overlay
+   ========================================================================== */
+.crab-easter-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: all;
+  overflow: hidden;
+  user-select: none;
+}
+
+.crab-easter-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(11, 11, 15, 0.35), rgba(11, 11, 15, 0.78));
+  opacity: 0;
+  transition: opacity 320ms var(--ease-standard);
+}
+
+.crab-easter-dim.is-visible {
+  opacity: 1;
+}
+
+.crab-easter-caption {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  padding: 18px 34px;
+  border-radius: 18px;
+  background: rgba(17, 17, 23, 0.92);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: clamp(24px, 3.6vw, 40px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-standard);
+}
+
+.crab-easter-caption.is-visible {
+  opacity: 1;
+}
+
+.crab-easter-inner {
+  position: relative;
+  display: inline-block;
+}
+
+.crab-easter-sizer {
+  display: inline-block;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.crab-easter-live {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+
+.crab-easter-cursor {
+  display: inline-block;
+  width: 0.12em;
+  height: 0.92em;
+  margin-left: 4px;
+  vertical-align: -0.1em;
+  background: #f97316;
+  animation: crabCursorBlink 560ms steps(2) infinite;
+}
+
+@keyframes crabCursorBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+.crab-easter-hero-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: -260px;
+  transform: translate(-50%, 0);
+  z-index: 80;
+  width: min(260px, 52vw);
+  pointer-events: none;
+  transition: bottom 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, bottom;
+}
+
+.crab-easter-hero-wrap.is-peeking {
+  bottom: -112px;
+}
+
+.crab-easter-hero-wrap.is-risen {
+  bottom: 18px;
+}
+
+.crab-easter-hero {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.48));
+  will-change: transform, filter;
+}
+
+.crab-easter-swarm {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.crab-swarm-item {
+  position: absolute;
+  height: auto;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.42));
+  will-change: transform, opacity;
+}
+
+.crab-easter-shockwave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 14px solid rgba(255, 255, 255, 0.95);
+  transform: translate(-50%, -50%) scale(0.1);
+  opacity: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.crab-easter-shockwave.is-active {
+  animation: crabShockwave 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes crabShockwave {
+  0% { transform: translate(-50%, -50%) scale(0.1); opacity: 1; border-width: 18px; }
+  100% { transform: translate(-50%, -50%) scale(22); opacity: 0; border-width: 2px; }
+}
+
+.crab-easter-whiteout {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms ease-out;
+}
+
+.crab-easter-whiteout.is-flash {
+  opacity: 1;
+}
+
+.crab-easter-whiteout.is-fadeout {
+  opacity: 0;
+  transition: opacity 740ms cubic-bezier(0.22, 1, 0.36, 1);
+}

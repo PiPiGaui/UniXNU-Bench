@@ -6,6 +6,7 @@ import { api } from "./api.js";
 import { detectHardware } from "./detector.js";
 import { executeBenchmark, BENCH_VERSION, BENCH_CLIENT_VERSION } from "./benchEngine.js";
 import { escapeHtml, fmtNum, chipKindLabel, osBadgeHtml, platformBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology, renderIndexBarChart } from "./charts.js";
+import { unlockCrabAudio, isDesktopNonUniXnu, playCrabEasterEgg } from "./crabEaster.js";
 
 const TEXT = {
   zh: {
@@ -1834,7 +1835,38 @@ function bindEvents() {
   bindBoardRows();
 }
 
+async function triggerDesktopCrabEaster(runObj = null, { force = false, afterExplode = null } = {}) {
+  if (!force) {
+    if (state.boardScope !== "unixnu") return false;
+    if (!isDesktopNonUniXnu(state.detected, runObj)) return false;
+  }
+  await playCrabEasterEgg({
+    lang: state.lang,
+    onExplodeToDesktop: async () => {
+      modalRoot.innerHTML = "";
+      state.showHwDrawer = false;
+      state.showOverride = false;
+      state.boardOs = "all";
+      const osSel = appEl.querySelector("#board-os");
+      if (osSel) osSel.value = "all";
+      setBoardScopeUI("desktop");
+      await refreshLeaderboard(true);
+      if (typeof afterExplode === "function") {
+        await afterExplode();
+      }
+    },
+  });
+  showToast(state.lang === "zh" ? "已切换至桌面端排行榜" : "Switched to Desktop leaderboard");
+  return true;
+}
+
+window.__triggerCrabEasterEgg = () => {
+  unlockCrabAudio();
+  return triggerDesktopCrabEaster(null, { force: true });
+};
+
 async function startBenchmark() {
+  unlockCrabAudio();
   if (!state.auth.authenticated) {
     triggerGithubLogin();
     return;
@@ -1899,6 +1931,11 @@ async function startBenchmark() {
     state.phase = "result";
     render();
     animateHeroScoreCountUp();
+    if (state.boardScope === "unixnu" && isDesktopNonUniXnu(state.detected)) {
+      setTimeout(() => {
+        triggerDesktopCrabEaster(null);
+      }, 420);
+    }
   } catch (err) {
     stopLiveClock();
     if (err.name !== "AbortError") {
@@ -1910,6 +1947,7 @@ async function startBenchmark() {
 }
 
 async function publishResult() {
+  unlockCrabAudio();
   if (!state.lastResult || !state.detected) return;
   if (!state.auth.authenticated) {
     triggerGithubLogin();
@@ -1956,12 +1994,14 @@ async function publishResult() {
         subtests: sc.subtests || {},
       },
     };
+    const wasUnixnuScope = state.boardScope === "unixnu";
     const created = await api.submitRun(payload);
     state.activeTicket = null;
     state.lastProofHash = "";
     state.lastPublishedId = created.id;
     state.boardCategory = state.selectedMode;
     const pt = created.soc?.platform_type || "";
+    const isDesktopRun = isDesktopNonUniXnu(state.detected, created);
     if (created.soc?.is_unixnu || pt === "unixnu") {
       state.boardScope = "unixnu";
     } else if (["hackintosh", "windows_x64", "woa", "linux"].includes(pt) || (pt === "apple_stock" && created.os?.family === "macOS")) {
@@ -1977,6 +2017,18 @@ async function publishResult() {
     if (created.verified_hw) {
       stopProbePolling();
       state.probe = { status: "idle", token: "", command: "", command_win: "", shellMode: "auto", expires_at: "", session: null };
+    }
+    if (wasUnixnuScope && isDesktopRun) {
+      state.boardScope = "unixnu";
+      await triggerDesktopCrabEaster(created, {
+        afterExplode: () => {
+          if (created.integrity_status === "flagged") {
+            showToast(state.lang === "zh" ? "已记录，待审核" : "Submitted for review");
+          }
+        },
+      });
+      openRunModal(created.id);
+      return;
     }
     if (created.integrity_status === "flagged") {
       showToast(state.lang === "zh" ? "已记录，待审核" : "Submitted for review");
@@ -2296,6 +2348,7 @@ function cancelProbeSession() {
 }
 
 async function startProbeSession() {
+  unlockCrabAudio();
   if (!state.auth.authenticated) {
     triggerGithubLogin();
     return;
@@ -2340,6 +2393,11 @@ async function startProbeSession() {
               : `Verified: ${ps.resolution?.soc_id || "OK"}`
           );
           render();
+          if (state.boardScope === "unixnu" && isDesktopNonUniXnu(state.detected, { soc: ps.resolution, os: ps.os })) {
+            setTimeout(() => {
+              triggerDesktopCrabEaster({ soc: ps.resolution, os: ps.os });
+            }, 350);
+          }
         }
       } catch (err) {
         if (err.status === 404) {
@@ -2363,8 +2421,12 @@ async function boot() {
     state.pendingDeviceCode = devCode;
     sessionStorage.setItem("uxb_pending_device_code", devCode);
   }
+  const triggerCrabPreview = qs.get("easter") === "crab";
   if (qs.get("auth_error")) {
     showToast(`GitHub OAuth: ${qs.get("auth_error")}`);
+    window.history.replaceState({}, "", window.location.pathname);
+  } else if (triggerCrabPreview) {
+    document.addEventListener("pointerdown", unlockCrabAudio, { once: true });
     window.history.replaceState({}, "", window.location.pathname);
   }
   render();
@@ -2389,6 +2451,11 @@ async function boot() {
   state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
   // Never auto-restore terminal probe across page opens/browsers (prevents cross-browser smurfing)
   render();
+  if (triggerCrabPreview) {
+    setTimeout(() => {
+      triggerDesktopCrabEaster(null, { force: true });
+    }, 500);
+  }
 }
 
 boot();
