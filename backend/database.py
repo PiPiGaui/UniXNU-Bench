@@ -798,9 +798,11 @@ class Database:
                 "ram_mb": int(p_hw.get("ram_mb") or eff_hw["ram_mb"]),
                 "gpu_name": p_hw.get("gpu_name") or eff_hw["gpu_name"],
                 "gpu_renderer": p_hw.get("gpu_renderer") or eff_hw["gpu_renderer"],
+                "gpu_count": max(int(p_hw.get("gpu_count") or 1), int(eff_hw.get("gpu_count") or 1)),
+                "vram_gb": max(int(p_hw.get("vram_gb") or 0), int(eff_hw.get("vram_gb") or 0)),
                 "gpu_backend": (
                     p_hw["gpu_backend"]
-                    if p_hw.get("gpu_backend") in ("NativeMetal", "Software")
+                    if p_hw.get("gpu_backend") in ("NativeMetal", "Software", "CUDA", "MultiGPU-CUDA")
                     else eff_hw["gpu_backend"]
                 ),
                 "capabilities": merged_caps,
@@ -839,10 +841,10 @@ class Database:
             verified_hw = True
             probe_source = "native_client"
 
-        # Mandatory server-side ticket + wall-clock time gate + verifiable compute proof for Web runs
+        # Mandatory server-side ticket + wall-clock time gate + verifiable compute proof for Web runs (and native runs providing a ticket)
         run_duration_sec = 0.0
         is_native_client = payload.client_version.strip().startswith("native-")
-        if not is_native_client:
+        if not is_native_client or payload.bench_ticket.strip():
             run_duration_sec = self.verify_and_consume_bench_ticket(
                 ticket=payload.bench_ticket.strip(),
                 github_id=gh_id,
@@ -881,8 +883,9 @@ class Database:
             cpu_single=srv_1t,
             cpu_multi=srv_nt,
             memory=srv_mem,
-            gpu=srv_gpu,
+            gpu=srv_gpu or srv_ex_gpu,
             cpu_cores=int(eff_hw["cpu_cores"]),
+            gpu_count=int(eff_hw.get("gpu_count") or 1),
             browser_cores=payload.hardware.browser_cores,
             subtests=subtests_dict,
         )
@@ -1160,6 +1163,8 @@ class Database:
                 "ram_mb": row["ram_mb"],
                 "gpu_name": row["gpu_name"],
                 "gpu_backend": row["gpu_backend"],
+                "gpu_count": int(hw_blob.get("gpu_count") or 1),
+                "vram_gb": int(hw_blob.get("vram_gb") or 0),
                 "arch": str(hw_blob.get("arch") or ""),
             },
             "scores": {

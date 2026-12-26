@@ -349,10 +349,10 @@ collect_report() {{
 
   echo "===LINUX_GPU==="
   if command -v nvidia-smi >/dev/null 2>&1; then
-    nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || true
+    nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null || true
   fi
   if command -v lspci >/dev/null 2>&1; then
-    lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 4 || true
+    lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 8 || true
   fi
 
   echo "===LINUX_CORES==="

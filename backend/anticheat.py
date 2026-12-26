@@ -73,7 +73,7 @@ def check_github_account_eligible(user: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
-def _clamp_score(val: float, max_val: int = 2000000) -> int:
+def _clamp_score(val: float, max_val: int = 50000000) -> int:
     return min(max_val, max(80, int(round(val))))
 
 
@@ -150,7 +150,7 @@ def recompute_subtest_score(key: str, value: float, fallback_score: int) -> int:
     if key == "extreme_gpu_webgpu_tflops":
         return _clamp_score(v * 10.0)
     # cpu_multi_sustained, extreme_cpu_torture & apple_vsync_compositor have composite formulas -> generous sanity clamp
-    return max(80, min(fallback_score, 2000000))
+    return max(80, min(fallback_score, 50000000))
 
 
 CPU_1T_KEYS = {
@@ -251,11 +251,13 @@ def audit_submission_integrity(
     memory: int | None,
     gpu: int | None,
     cpu_cores: int,
+    gpu_count: int = 1,
     browser_cores: int | None,
     subtests: dict[str, dict[str, Any]],
 ) -> IntegrityAudit:
     """Detect physically impossible scores, clock-spoofing variance, and cross-machine core mismatches."""
     flags: list[str] = []
+    g_cnt = max(1, int(gpu_count or 1))
 
     # 1. Impossible Multi / Single scaling
     if cpu_single and cpu_multi and cpu_single > 0:
@@ -271,16 +273,18 @@ def audit_submission_integrity(
         if max(s1_scores) / med > 14.0:
             flags.append(f"Abnormal CPU 1T subtest outlier ({max(s1_scores)} vs median {int(med)})")
 
-    # 3. Sanity ceilings (far above even HEDT Threadripper + RTX 5090 hardware, only catching forged overflows)
-    if cpu_single and cpu_single > 50000:
-        flags.append(f"CPU single score exceeds physical browser ceiling ({cpu_single})")
-    if cpu_multi and cpu_multi > 1000000:
+    # 3. Sanity ceilings (scaled by GPU count so 4x/8x Blackwell/H200 clusters score freely while forged overflows get caught)
+    if cpu_single and cpu_single > 150000:
+        flags.append(f"CPU single score exceeds physical ceiling ({cpu_single})")
+    if cpu_multi and cpu_multi > 5000000:
         flags.append(f"CPU multi score exceeds physical ceiling ({cpu_multi})")
-    if memory and memory > 300000:
+    if memory and memory > 1000000:
         flags.append(f"Memory score exceeds physical ceiling ({memory})")
-    if "gpu_webgpu_compute" in subtests and float(subtests["gpu_webgpu_compute"].get("value", 0)) > 150000:
-        flags.append(f"WebGPU compute value exceeds realistic ceiling ({subtests['gpu_webgpu_compute'].get('value')} GFLOPS)")
-    if "mem_seq_read" in subtests and float(subtests["mem_seq_read"].get("value", 0)) > 1500:
+    if "gpu_webgpu_compute" in subtests and float(subtests["gpu_webgpu_compute"].get("value", 0)) > 200000 * g_cnt:
+        flags.append(f"GPU compute value exceeds realistic ceiling ({subtests['gpu_webgpu_compute'].get('value')} GFLOPS)")
+    if "extreme_gpu_webgpu_tflops" in subtests and float(subtests["extreme_gpu_webgpu_tflops"].get("value", 0)) > 200000 * g_cnt:
+        flags.append(f"Extreme GPU compute value exceeds realistic ceiling ({subtests['extreme_gpu_webgpu_tflops'].get('value')} GFLOPS)")
+    if "mem_seq_read" in subtests and float(subtests["mem_seq_read"].get("value", 0)) > 3000:
         flags.append(f"Memory seq read exceeds physical bandwidth ceiling ({subtests['mem_seq_read'].get('value')} GB/s)")
 
     # 4. Browser logical cores vs terminal-verified cores mismatch (tolerant of SMT / browser clamping)

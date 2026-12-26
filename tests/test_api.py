@@ -592,10 +592,10 @@ VERSION_ID="22.04"
 ===LINUX_CPUINFO===
 model name\t: Intel(R) Xeon(R) Platinum 8470Q
 ===LINUX_GPU===
-NVIDIA RTX PRO 6000 Blackwell Server Edition
-NVIDIA RTX PRO 6000 Blackwell Server Edition
-NVIDIA RTX PRO 6000 Blackwell Server Edition
-NVIDIA RTX PRO 6000 Blackwell Server Edition
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887
+NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887
 ===LINUX_CORES===
 208
 ===LINUX_MEM_KB===
@@ -609,6 +609,7 @@ NVIDIA RTX PRO 6000 Blackwell Server Edition
     assert rep_srv.status_code == 200
     assert rep_srv.json()["soc_id"] == "Xeon Platinum 8470Q"
     assert "4× NVIDIA RTX PRO 6000 Blackwell" in rep_srv.json()["gpu"]
+    assert "382 GB VRAM" in rep_srv.json()["gpu"]
 
 
 def test_soc_resolver_and_missing_metal_penalty() -> None:

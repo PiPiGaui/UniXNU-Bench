@@ -344,6 +344,8 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
 
     gpu_name = ""
     gpu_backend = "None"
+    gpu_count = 1
+    vram_gb = 0
     if metal_plugins:
         plugin = metal_plugins[0]
         gpu_name = plugin
@@ -358,12 +360,26 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         gpu_name = win_info["gpu_name"][:180]
     elif linux_gpu:
         gpu_lines = [ln.strip() for ln in linux_gpu.splitlines() if ln.strip()]
-        nv_lines = [ln for ln in gpu_lines if "nvidia" in ln.lower() and ":" not in ln[:10]]
-        if nv_lines:
-            primary = nv_lines[0]
-            gpu_name = (f"{len(nv_lines)}× {primary}" if len(nv_lines) > 1 else primary)[:180]
+        nv_entries: list[tuple[str, int]] = []
+        for ln in gpu_lines:
+            # nvidia-smi CSV: "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887" or name-only line
+            if ":" not in ln[:10] and any(k in ln.lower() for k in ("nvidia", "rtx", "tesla", "h100", "h200", "b200", "a100", "l40", "quadro")):
+                parts = [p.strip() for p in ln.rsplit(",", 1)]
+                if len(parts) == 2 and parts[1].isdigit():
+                    nv_entries.append((parts[0], int(parts[1])))
+                else:
+                    nv_entries.append((ln, 0))
+        if nv_entries:
+            gpu_count = len(nv_entries)
+            total_mib = sum(m for _, m in nv_entries)
+            vram_gb = round(total_mib / 1024) if total_mib > 0 else 0
+            primary = nv_entries[0][0]
+            vram_tag = f" ({vram_gb} GB VRAM)" if vram_gb > 0 else ""
+            gpu_name = (f"{gpu_count}× {primary}{vram_tag}" if gpu_count > 1 else f"{primary}{vram_tag}")[:180]
         else:
-            gpu_name = gpu_lines[0][:180]
+            gpu_count = max(1, len(gpu_lines))
+            primary = gpu_lines[0]
+            gpu_name = (f"{gpu_count}× {primary}" if gpu_count > 1 else primary)[:180]
 
     cpu_compatibles: list[str] = list(probe_json.get("cpu_compatibles") or [])
     arm_io_compatibles: list[str] = list(probe_json.get("arm_io_compatibles") or [])
@@ -445,6 +461,8 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         "gpu_name": gpu_name,
         "gpu_renderer": " / ".join(x for x in [gpu_name, *io_providers] if x),
         "gpu_backend": gpu_backend,
+        "gpu_count": gpu_count,
+        "vram_gb": vram_gb,
         "metal_plugins": metal_plugins,
         "io_providers": io_providers,
     }

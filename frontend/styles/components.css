@@ -1322,6 +1322,12 @@
   border-color: #a5f3fc;
 }
 
+.badge-multigpu {
+  background: #141413;
+  color: #ffffff;
+  border-color: #141413;
+}
+
 .badge-soc {
   background: var(--bg-subtle);
   color: var(--text-primary);

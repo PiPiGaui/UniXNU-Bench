@@ -1104,9 +1104,14 @@ function renderLeaderboardRows() {
                     <span class="badge badge-soc" title="${escapeHtml(item.soc.method || "")}">${["Intel", "AMD"].includes(item.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(item.soc.id)}</span>
                     ${osBadgeHtml(item.os, state.lang)}
                     ${["macOS", "iPadOS", "iOS"].includes(item.os?.family) ? pageBadgeHtml(item.os.page_size_bytes) : ""}
-                    ${gpuBackendBadgeHtml(item.device.gpu_backend)}
+                    ${gpuBackendBadgeHtml(item.device.gpu_backend, item.device.gpu_count, item.device.vram_gb)}
                     ${adaptationPillHtml(item.adaptation, item.scores.has_gpu)}
                   </div>
+                  ${
+                    item.device?.gpu_count > 1 && item.device?.gpu_name
+                      ? `<div class="mono" style="margin-top:4px;font-size:11px;color:var(--text-muted)">${escapeHtml(item.device.gpu_name)}</div>`
+                      : ""
+                  }
                 </td>
                 <td class="score-bar-cell">
                   <div class="score-bar-top">
@@ -1621,7 +1626,7 @@ async function openRunModal(runId) {
                 <span class="badge badge-soc">${["Intel", "AMD"].includes(run.soc?.vendor) ? "CPU" : "SoC"}: ${escapeHtml(run.soc.id)}</span>
                 ${osBadgeHtml(run.os, state.lang)}
                 ${["macOS", "iPadOS", "iOS"].includes(run.os?.family) ? pageBadgeHtml(run.os.page_size_bytes) : ""}
-                ${gpuBackendBadgeHtml(run.device.gpu_backend)}
+                ${gpuBackendBadgeHtml(run.device.gpu_backend, run.device.gpu_count, run.device.vram_gb)}
                 <span class="badge badge-verified">${escapeHtml(run.soc.method)}</span>
               </div>
             </div>

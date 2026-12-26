@@ -67,11 +67,17 @@ export function pageBadgeHtml(bytes) {
   return `<span class="badge badge-muted mono">${label}</span>`;
 }
 
-export function gpuBackendBadgeHtml(backend) {
-  if (!backend || backend === "None") return `<span class="badge badge-muted">No GPU</span>`;
-  if (backend === "NativeMetal") return `<span class="badge badge-verified">NativeMetal</span>`;
-  if (backend === "VulkanCompat") return `<span class="badge badge-warn">VulkanCompat</span>`;
-  return `<span class="badge badge-muted">${escapeHtml(backend)}</span>`;
+export function gpuBackendBadgeHtml(backend, gpuCount = 1, vramGb = 0) {
+  const multi = gpuCount > 1
+    ? `<span class="badge badge-multigpu mono">${gpuCount}× GPU${vramGb > 0 ? ` · ${vramGb}G` : ""}</span>`
+    : vramGb >= 24
+      ? `<span class="badge badge-muted mono">${vramGb}G VRAM</span>`
+      : "";
+  if (!backend || backend === "None") return `${multi}<span class="badge badge-muted">No GPU</span>`;
+  if (backend === "NativeMetal") return `${multi}<span class="badge badge-verified">NativeMetal</span>`;
+  if (backend === "MultiGPU-CUDA" || backend === "CUDA") return `${multi}<span class="badge badge-verified">${escapeHtml(backend)}</span>`;
+  if (backend === "VulkanCompat") return `${multi}<span class="badge badge-warn">VulkanCompat</span>`;
+  return `${multi}<span class="badge badge-muted">${escapeHtml(backend)}</span>`;
 }
 
 const SERIES_COLORS = [

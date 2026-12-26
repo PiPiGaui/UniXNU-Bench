@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 OsFamily = Literal["macOS", "iPadOS", "iOS", "Android", "HarmonyOS", "Windows", "Linux", "Other"]
-GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "Software", "None"]
+GpuBackend = Literal["NativeMetal", "VulkanCompat", "WebGL2", "WebGPU", "CUDA", "MultiGPU-CUDA", "Software", "None"]
 ClusterRole = Literal["Prime", "P", "E"]
 RunMode = Literal["overall", "cpu_single", "cpu_multi", "memory", "gpu", "extreme"]
 
@@ -42,6 +42,8 @@ class HardwareProbe(BaseModel):
     gpu_name: str = Field(default="", max_length=180)
     gpu_renderer: str = Field(default="", max_length=256)
     gpu_backend: GpuBackend = "None"
+    gpu_count: int = Field(default=1, ge=1, le=64)
+    vram_gb: int = Field(default=0, ge=0, le=16384)
     user_agent: str = Field(default="", max_length=300)
     ua_model: str = Field(default="", max_length=128)
     arch: str = Field(default="", max_length=32)
@@ -55,17 +57,17 @@ class HardwareProbe(BaseModel):
 
 
 class SubtestMetric(BaseModel):
-    score: int = Field(ge=1, le=5000000)
+    score: int = Field(ge=1, le=50000000)
     value: float = Field(ge=0)
     unit: str = Field(min_length=1, max_length=24)
 
 
 class BenchmarkScores(BaseModel):
     cpu_single: int | None = Field(default=None, ge=50, le=500000)
-    cpu_multi: int | None = Field(default=None, ge=50, le=2000000)
-    memory: int | None = Field(default=None, ge=50, le=500000)
-    gpu: int | None = Field(default=None, ge=50, le=2000000)
-    extreme: int | None = Field(default=None, ge=50, le=5000000)
+    cpu_multi: int | None = Field(default=None, ge=50, le=10000000)
+    memory: int | None = Field(default=None, ge=50, le=5000000)
+    gpu: int | None = Field(default=None, ge=50, le=50000000)
+    extreme: int | None = Field(default=None, ge=50, le=50000000)
     subtests: dict[str, SubtestMetric] = Field(default_factory=dict)
 
     @model_validator(mode="after")
