@@ -240,7 +240,15 @@ export function renderIndexBarChart(items, metricKey, maxScore, lang = "zh") {
         socId ||
         it.device?.name ||
         "Device";
-      const subChip = socId && socId.toUpperCase() !== shortName.toUpperCase() ? socId : "";
+      const compactLegit = hasLegitSoc
+        ? (lang === "en" ? legitSocName.replace(/^Snapdragon\s+/i, "SD ") : legitSocName)
+        : "";
+      let subChip = "";
+      if (hasLegitSoc && shortName !== legitSocName && shortName !== compactLegit) {
+        subChip = compactLegit;
+      } else if (socId && socId.toUpperCase() !== shortName.toUpperCase()) {
+        subChip = socId;
+      }
       const deviceLabel = (lang === "zh" ? it.device?.name_zh : it.device?.name) || it.device?.name || shortName;
       const tipParts = [deviceLabel];
       if (hasLegitSoc && !deviceLabel.includes(legitSocName)) tipParts.push(legitSocName);
@@ -254,7 +262,7 @@ export function renderIndexBarChart(items, metricKey, maxScore, lang = "zh") {
             </div>
           </div>
           <span class="aa-bar-lbl">${escapeHtml(shortName)}</span>
-          ${subChip ? `<span class="aa-bar-sub mono">${escapeHtml(subChip)}</span>` : `<span class="aa-bar-sub">&nbsp;</span>`}
+          ${subChip ? `<span class="aa-bar-sub" title="${escapeHtml(socId ? `${legitSocName || subChip} (${socId})` : subChip)}">${escapeHtml(subChip)}</span>` : `<span class="aa-bar-sub">&nbsp;</span>`}
         </button>`;
     })
     .join("");

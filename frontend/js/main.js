@@ -1151,7 +1151,14 @@ function renderRowMetaLine(item, currentVersion) {
 
   const kind = chipKindLabel(item.soc);
   const hwPrefix = kind === "GPU" ? "GPU " : "#";
-  parts.push(`<span class="meta-hw" title="${escapeHtml(item.soc?.method || "")}"><span class="meta-hw-hash">${hwPrefix}</span>${escapeHtml(item.soc?.id || "UNKNOWN")}</span>`);
+  const socIdRaw = item.soc?.id || "UNKNOWN";
+  const socNameRaw = (state.lang === "zh" ? item.soc?.name_zh : item.soc?.name) || item.soc?.name || "";
+  const socLegit = socNameRaw.replace(/\s*[（(][^）)]*[）)]\s*$/, "").trim();
+  const hasLegitSoc = Boolean(socLegit && socIdRaw !== "UNKNOWN" && socLegit.toUpperCase() !== socIdRaw.toUpperCase());
+  const hwDisplay = hasLegitSoc
+    ? `${escapeHtml(socLegit)} <span class="meta-hw-hash">(${escapeHtml(socIdRaw)})</span>`
+    : `<span class="meta-hw-hash">${hwPrefix}</span>${escapeHtml(socIdRaw)}`;
+  parts.push(`<span class="meta-hw" title="${escapeHtml(item.soc?.method || "")}">${hwDisplay}</span>`);
 
   const osFam = item.os?.family === "HarmonyOS" && state.lang === "zh" ? "鸿蒙" : (item.os?.family || "");
   const osVer = item.os?.version ? ` ${item.os.version}` : "";

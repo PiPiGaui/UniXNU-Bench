@@ -24,7 +24,7 @@ from .anticheat import (
 from .config import settings
 from .models import SocResolveRequest, SubmissionCreate
 from .scoring import compute_scores
-from .soc_resolver import resolve_soc
+from .soc_resolver import get_catalog, resolve_soc
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS submissions (
@@ -1133,6 +1133,14 @@ class Database:
                 platform_type = "linux"
             else:
                 platform_type = "other"
+        soc_info = get_catalog().get_soc_info(row["soc_id"])
+        soc_name = row["soc_name"]
+        soc_name_zh = row["soc_name_zh"]
+        if soc_info:
+            if not soc_name or soc_name == row["soc_id"]:
+                soc_name = soc_info.get("name") or soc_name
+            if not soc_name_zh or soc_name_zh == row["soc_id"]:
+                soc_name_zh = soc_info.get("name_zh") or soc_name_zh
         return {
             "id": row["id"],
             "created_at": row["created_at"],
@@ -1159,8 +1167,8 @@ class Database:
             },
             "soc": {
                 "id": row["soc_id"],
-                "name": row["soc_name"],
-                "name_zh": row["soc_name_zh"],
+                "name": soc_name,
+                "name_zh": soc_name_zh,
                 "vendor": row["soc_vendor"],
                 "confidence": row["soc_confidence"],
                 "method": row["soc_method"],
