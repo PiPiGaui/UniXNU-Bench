@@ -310,6 +310,63 @@ static NSDictionary *bench_metal_native(NSString *backendOverride) {
     int gpuFp32Score = uxb_score_gpu_fp32(gflops);
     int blitScore = (iosurfaceOk && iosurfaceGBs > 0.0) ? uxb_score_gpu_blit(iosurfaceGBs) : 0;
     int gpuScore = uxb_score_gpu_composite(gpuFp32Score, blitScore, iosurfaceOk && iosurfaceGBs > 0.0);
+
+    // Probe real native MTLDevice feature families & capabilities (useful for AdrenoMetal bring-up)
+    NSMutableArray<NSString *> *families = [NSMutableArray array];
+    if (@available(macOS 10.15, iOS 13.0, *)) {
+        if ([dev supportsFamily:MTLGPUFamilyApple9]) [families addObject:@"Apple9"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple8]) [families addObject:@"Apple8"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple7]) [families addObject:@"Apple7"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple6]) [families addObject:@"Apple6"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple5]) [families addObject:@"Apple5"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple4]) [families addObject:@"Apple4"];
+        else if ([dev supportsFamily:MTLGPUFamilyApple3]) [families addObject:@"Apple3"];
+        if ([dev supportsFamily:MTLGPUFamilyCommon3]) [families addObject:@"Common3"];
+        if ([dev supportsFamily:MTLGPUFamilyMac2]) [families addObject:@"Mac2"];
+    }
+    if (@available(macOS 13.0, iOS 16.0, *)) {
+        if ([dev supportsFamily:MTLGPUFamilyMetal3]) [families addObject:@"Metal3"];
+    }
+    BOOL bcTextures = NO;
+#if TARGET_OS_OSX
+    if (@available(macOS 11.0, *)) bcTextures = dev.supportsBCTextureCompression;
+#endif
+    BOOL hasUnified = NO;
+    if (@available(macOS 10.15, iOS 13.0, *)) hasUnified = dev.hasUnifiedMemory;
+    BOOL hasRaytracing = NO;
+    BOOL hasDynLibs = NO;
+    BOOL hasFnPtrs = NO;
+    BOOL hasF32Filter = NO;
+    BOOL hasMsaa32 = NO;
+    BOOL hasBary = NO;
+    BOOL hasPullInterp = NO;
+    if (@available(macOS 11.0, iOS 14.0, *)) {
+        hasRaytracing = dev.supportsRaytracing;
+        hasDynLibs = dev.supportsDynamicLibraries;
+        hasFnPtrs = dev.supportsFunctionPointers;
+        hasF32Filter = dev.supports32BitFloatFiltering;
+        hasMsaa32 = dev.supports32BitMSAA;
+        hasBary = dev.supportsShaderBarycentricCoordinates;
+        hasPullInterp = dev.supportsPullModelInterpolation;
+    }
+    NSDictionary *nativeFeatures = @{
+        @"families": families,
+        @"unified_memory": @(hasUnified),
+        @"raytracing": @(hasRaytracing),
+        @"dynamic_libraries": @(hasDynLibs),
+        @"function_pointers": @(hasFnPtrs),
+        @"float32_filtering": @(hasF32Filter),
+        @"msaa_32bit": @(hasMsaa32),
+        @"bc_textures": @(bcTextures),
+        @"barycentric_coords": @(hasBary),
+        @"pull_model_interp": @(hasPullInterp),
+        @"argument_buffers_tier": @(dev.argumentBuffersSupport == MTLArgumentBuffersTier2 ? 2 : 1),
+        @"rw_texture_tier": @((int)dev.readWriteTextureSupport),
+        @"max_working_set_mb": @((unsigned long long)(dev.recommendedMaxWorkingSetSize / (1024ULL * 1024ULL))),
+        @"max_threads_per_group": @((unsigned long long)dev.maxThreadsPerThreadgroup.width),
+        @"iosurface_ok": @(iosurfaceOk),
+    };
+
     return @{
         @"available": @YES,
         @"gpu_name": gpuName,
@@ -320,6 +377,7 @@ static NSDictionary *bench_metal_native(NSString *backendOverride) {
         @"pso_ms": @(round(psoMs * 10.0) / 10.0),
         @"iosurface_ok": @(iosurfaceOk),
         @"iosurface_gbs": @(round(iosurfaceGBs * 10.0) / 10.0),
+        @"native_features": nativeFeatures,
     };
 }
 
@@ -529,6 +587,7 @@ int main(int argc, const char *argv[]) {
                 @"capabilities": @{
                     @"codecs": codecs,
                     @"iosurface": metal[@"iosurface_ok"] ?: @NO,
+                    @"nativeMetalFeatures": metal[@"native_features"] ?: @{},
                     @"diagnostics": @{
                         @"cacheStaircase": @{
                             @"l1_32k": @(round(l1ns * 10.0) / 10.0),

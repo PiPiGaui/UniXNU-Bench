@@ -7,6 +7,7 @@ import { detectHardware } from "./detector.js";
 import { executeBenchmark, BENCH_VERSION, BENCH_CLIENT_VERSION } from "./benchEngine.js";
 import { escapeHtml, fmtNum, chipKindLabel, osBadgeHtml, platformBadgeHtml, pageBadgeHtml, gpuBackendBadgeHtml, renderRadarSvg, renderClusterTopology, renderIndexBarChart } from "./charts.js";
 import { unlockCrabAudio, isDesktopNonUniXnu, playCrabEasterEgg } from "./crabEaster.js";
+import { runMetalFeatureProbe } from "./metalProbe.js";
 
 const TEXT = {
   zh: {
@@ -199,6 +200,8 @@ const state = {
   detected: null,
   showOverride: false,
   showHwDrawer: false,
+  metalMatrix: null,
+  metalProbing: false,
   overrides: { claimed_soc: "", claimed_device: "", os_family: "", ioreg_text: "" },
   abortCtrl: null,
 
@@ -322,6 +325,132 @@ function codecPill(name, status) {
   return `<span class="badge badge-muted">${name} —</span>`;
 }
 
+function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
+  if (!matrix && !metalInfo && !nativeFeatures) return "";
+  const lang = opts.lang || state.lang;
+  const isZh = lang === "zh";
+  const showRerun = Boolean(opts.showRerun);
+  const open = opts.open !== undefined ? opts.open : Boolean(matrix?.failed > 0);
+  const groupTitles = {
+    core: isZh ? "后端与加速" : "Core & Backend",
+    shader: isZh ? "着色器与管线" : "Shader & Pipeline",
+    color: isZh ? "浮点缓冲与色彩" : "Color & Framebuffers",
+    texture: isZh ? "纹理压缩与采样" : "Textures & Sampling",
+    webgpu: isZh ? "WebGPU 计算与高级" : "WebGPU Compute & Features",
+  };
+  const statusGlyph = (s) => (s === "pass" ? "✓" : s === "compat" ? "~" : s === "fail" ? "✗" : "—");
+  const statusText = (s) => {
+    if (isZh) return s === "pass" ? "通过" : s === "compat" ? "兼容" : s === "fail" ? "异常" : "不支持";
+    return s === "pass" ? "Pass" : s === "compat" ? "Compat" : s === "fail" ? "Fail" : "N/A";
+  };
+
+  let summaryBadge = "";
+  if (matrix && Array.isArray(matrix.checks)) {
+    const cls = matrix.failed > 0 ? "is-fail" : matrix.passed >= matrix.total - 3 ? "is-ok" : "is-warn";
+    const parts = [`${matrix.passed}/${matrix.total}`];
+    if (matrix.failed > 0) parts.push(isZh ? `${matrix.failed} 异常` : `${matrix.failed} fail`);
+    else if (matrix.compat > 0) parts.push(isZh ? `${matrix.compat} 兼容` : `${matrix.compat} compat`);
+    summaryBadge = `<span class="metal-pill ${cls} num">${escapeHtml(parts.join(" · "))}</span>`;
+  }
+
+  let nativeInfoHtml = "";
+  if (metalInfo && (metalInfo.metal_support || metalInfo.chipset || metalInfo.gpu_cores)) {
+    const chips = [
+      metalInfo.metal_support ? `${isZh ? "原生 Metal" : "Native Metal"}: ${metalInfo.metal_support}` : "",
+      metalInfo.gpu_cores ? `${metalInfo.gpu_cores} ${isZh ? "核心" : "Cores"}` : "",
+      metalInfo.chipset ? metalInfo.chipset : "",
+    ].filter(Boolean);
+    nativeInfoHtml += `
+      <div class="metal-native-strip">
+        <span class="metal-native-tag">${isZh ? "终端核验" : "Terminal Probe"}</span>
+        ${chips.map((c) => `<span class="meta-chip is-neutral mono">${escapeHtml(c)}</span>`).join("")}
+      </div>`;
+  }
+  if (nativeFeatures && typeof nativeFeatures === "object" && Object.keys(nativeFeatures).length) {
+    const bools = [
+      ["unified_memory", "Unified Mem"],
+      ["raytracing", "Raytracing"],
+      ["float32_filtering", "FP32 Filter"],
+      ["msaa_32bit", "32b MSAA"],
+      ["bc_textures", "BC Tex"],
+      ["dynamic_libraries", "DynLibs"],
+      ["function_pointers", "FnPtrs"],
+      ["barycentric_coords", "Barycentrics"],
+      ["pull_model_interp", "PullInterp"],
+      ["iosurface_ok", "IOSurface"],
+    ];
+    const fam = Array.isArray(nativeFeatures.families) ? nativeFeatures.families : [];
+    const pills = [
+      ...fam.map((f) => `<span class="metal-feat is-pass mono">✓ ${escapeHtml(f)}</span>`),
+      nativeFeatures.argument_buffers_tier
+        ? `<span class="metal-feat is-pass mono">ArgBuf T${escapeHtml(nativeFeatures.argument_buffers_tier)}</span>`
+        : "",
+      nativeFeatures.max_threads_per_group
+        ? `<span class="metal-feat is-neutral mono">TG ${escapeHtml(nativeFeatures.max_threads_per_group)}</span>`
+        : "",
+      ...bools
+        .filter(([k]) => k in nativeFeatures)
+        .map(([k, lbl]) => {
+          const ok = Boolean(nativeFeatures[k]);
+          return `<span class="metal-feat ${ok ? "is-pass" : "is-un"} mono">${ok ? "✓" : "—"} ${escapeHtml(lbl)}</span>`;
+        }),
+    ].filter(Boolean);
+    nativeInfoHtml += `
+      <div class="metal-native-block">
+        <div class="metal-group-title">${isZh ? "原生 Metal.framework (MTLDevice)" : "Native Metal.framework (MTLDevice)"}</div>
+        <div class="metal-feat-pills">${pills.join("")}</div>
+      </div>`;
+  }
+
+  let groupsHtml = "";
+  if (matrix && Array.isArray(matrix.checks) && matrix.checks.length) {
+    const order = ["core", "shader", "color", "texture", "webgpu"];
+    groupsHtml = `<div class="metal-groups">${order
+      .map((gid) => {
+        const items = matrix.checks.filter((c) => c.group === gid);
+        if (!items.length) return "";
+        return `
+          <div class="metal-group">
+            <div class="metal-group-title">${escapeHtml(groupTitles[gid] || gid)}</div>
+            <div class="metal-check-list">
+              ${items
+                .map(
+                  (c) => `
+                  <div class="metal-check st-${escapeHtml(c.status)}" title="${escapeHtml(`${statusText(c.status)}${c.detail ? ` · ${c.detail}` : ""}`)}">
+                    <span class="metal-st-ico" aria-hidden="true">${statusGlyph(c.status)}</span>
+                    <span class="metal-ck-name">${escapeHtml(isZh ? c.zh : c.en)}</span>
+                    <span class="metal-ck-detail mono">${escapeHtml(c.detail || statusText(c.status))}</span>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </div>`;
+      })
+      .join("")}</div>`;
+  }
+
+  const headSub = matrix
+    ? `${isZh ? "Web 实测（WebGL2 / WebGPU → Metal 管线）" : "Web runtime probe (WebGL2 / WebGPU → Metal)"}${matrix.elapsedMs !== undefined ? ` · ${matrix.elapsedMs}ms` : ""}`
+    : (isZh ? "原生 Metal 特性" : "Native Metal capabilities");
+
+  return `
+    <details class="metal-panel" ${open ? "open" : ""}>
+      <summary class="metal-panel-head">
+        <div class="metal-head-left">
+          <span class="metal-panel-title">${isZh ? "Metal / GPU 特性体检" : "Metal / GPU Features"}</span>
+          ${summaryBadge}
+          <span class="metal-head-sub">${escapeHtml(headSub)}</span>
+        </div>
+        ${showRerun ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-rerun-metal-probe">${state.metalProbing ? (isZh ? "检测中…" : "Probing…") : (isZh ? "重新体检" : "Re-run")}</button>` : ""}
+      </summary>
+      <div class="metal-panel-body">
+        ${nativeInfoHtml}
+        ${groupsHtml}
+      </div>
+    </details>
+  `;
+}
+
 function renderHwDrawer(det) {
   const c = det.capabilities || {};
   const d = c.display || {};
@@ -371,6 +500,12 @@ function renderHwDrawer(det) {
         </div>
       </div>
     </div>
+    ${renderMetalMatrixHtml(
+      state.metalMatrix || c.metalMatrix || null,
+      state.probe.session?.hardware?.metal_info || c.metal_info || null,
+      c.nativeMetalFeatures || null,
+      { lang: state.lang, showRerun: true, open: true }
+    )}
   `;
 }
 
@@ -605,6 +740,15 @@ function renderDetectBar() {
         <span class="detect-summary">${escapeHtml(summaryParts.join(" · "))}</span>
       </div>
       <div class="detect-actions">
+        <button type="button" class="btn btn-ghost btn-sm metal-trigger-btn ${state.metalMatrix ? (state.metalMatrix.failed > 0 ? "is-fail" : "is-ok") : ""}" id="btn-metal-probe">
+          ${
+            state.metalProbing
+              ? (state.lang === "zh" ? "Metal 检测中…" : "Probing…")
+              : state.metalMatrix
+                ? `<span class="metal-dot"></span>Metal ${state.metalMatrix.passed}/${state.metalMatrix.total}`
+                : (state.lang === "zh" ? "Metal 体检" : "Metal Check")
+          }
+        </button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-hw">${L("hwDetailBtn")} ${state.showHwDrawer ? "▲" : "▼"}</button>
         ${isTerminalVerified ? "" : `<button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-override">${L("editDevice")}</button>`}
       </div>
@@ -779,6 +923,13 @@ function renderStudioBody() {
         ${diag.sustainedWaves?.length ? renderWaveStripHtml(diag.sustainedWaves, diag.thermalStabilityPct, diag.schedulerBalancePct) : ""}
 
         ${adapt ? renderAdaptationGrid(adapt) : ""}
+
+        ${renderMetalMatrixHtml(
+          state.metalMatrix || state.detected?.capabilities?.metalMatrix || null,
+          state.probe.session?.hardware?.metal_info || state.detected?.capabilities?.metal_info || null,
+          state.detected?.capabilities?.nativeMetalFeatures || null,
+          { lang: state.lang, showRerun: false, open: Boolean(state.metalMatrix?.failed > 0) }
+        )}
 
         ${
           cs
@@ -1664,6 +1815,22 @@ function bindEvents() {
     state.showHwDrawer = !state.showHwDrawer;
     if (state.showHwDrawer) state.showOverride = false;
     render();
+    if (state.showHwDrawer && !state.metalMatrix && !state.metalProbing) {
+      refreshMetalProbe(false);
+    }
+  });
+
+  appEl.querySelector("#btn-metal-probe")?.addEventListener("click", async () => {
+    state.showHwDrawer = true;
+    state.showOverride = false;
+    render();
+    await refreshMetalProbe(true);
+  });
+
+  appEl.querySelector("#btn-rerun-metal-probe")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    await refreshMetalProbe(true);
   });
 
   appEl.querySelector("#btn-toggle-override")?.addEventListener("click", () => {
@@ -1967,6 +2134,11 @@ async function publishResult() {
   }
 
   try {
+    if (!state.metalMatrix && !state.metalProbing) {
+      try {
+        state.metalMatrix = await runMetalFeatureProbe();
+      } catch {}
+    }
     const { os, hardware } = state.detected;
     const sc = state.lastResult;
     const hwWithDiag = {
@@ -1974,6 +2146,7 @@ async function publishResult() {
       browser_cores: navigator.hardwareConcurrency || null,
       capabilities: {
         ...(hardware.capabilities || {}),
+        ...(state.metalMatrix ? { metalMatrix: state.metalMatrix } : {}),
         diagnostics: state.lastDiagnostics || {},
       },
     };
@@ -2159,6 +2332,12 @@ async function openRunModal(runId) {
           </div>
 
           <div style="margin-bottom:16px">${renderAdaptationGrid(run.adaptation)}</div>
+
+          ${
+            caps.metalMatrix || caps.metal_info || caps.nativeMetalFeatures
+              ? `<div style="margin-bottom:16px">${renderMetalMatrixHtml(caps.metalMatrix || null, caps.metal_info || null, caps.nativeMetalFeatures || null, { lang: state.lang, showRerun: false, open: true })}</div>`
+              : ""
+          }
 
           <div class="grid-2" style="margin-bottom:16px">
             <div>
@@ -2420,6 +2599,33 @@ async function startProbeSession() {
   }
 }
 
+async function refreshMetalProbe(notify = false) {
+  if (state.metalProbing) return;
+  state.metalProbing = true;
+  if (notify) render();
+  try {
+    const res = await runMetalFeatureProbe();
+    state.metalMatrix = res;
+    if (state.detected?.capabilities) {
+      state.detected.capabilities.metalMatrix = res;
+    }
+    if (notify) {
+      showToast(
+        state.lang === "zh"
+          ? `Metal 体检完成：${res.passed}/${res.total} 通过${res.failed > 0 ? ` · ${res.failed} 异常` : ""}`
+          : `Metal check: ${res.passed}/${res.total} pass${res.failed > 0 ? ` · ${res.failed} fail` : ""}`
+      );
+    }
+  } catch (err) {
+    if (notify) {
+      showToast(state.lang === "zh" ? `Metal 体检失败: ${err.message}` : `Metal check failed: ${err.message}`);
+    }
+  } finally {
+    state.metalProbing = false;
+    if (state.phase !== "running") render();
+  }
+}
+
 async function boot() {
   initChrome();
   const qs = new URLSearchParams(window.location.search);
@@ -2458,6 +2664,7 @@ async function boot() {
   state.detected = await detectHardware({ ...state.overrides, ...activeRepoHints() });
   // Never auto-restore terminal probe across page opens/browsers (prevents cross-browser smurfing)
   render();
+  refreshMetalProbe(false);
   if (triggerCrabPreview) {
     setTimeout(() => {
       triggerDesktopCrabEaster(null, { force: true });

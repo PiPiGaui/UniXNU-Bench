@@ -346,6 +346,11 @@ collect_report() {{
     ioreg -r -c IOAccelerator -d 1 -l -w 0 2>/dev/null || true
   fi
 
+  echo "===METAL_INFO==="
+  if command -v system_profiler >/dev/null 2>&1; then
+    system_profiler SPDisplaysDataType 2>/dev/null | head -n 45 || true
+  fi
+
   echo "===IOREG_CPU==="
   if command -v ioreg >/dev/null 2>&1; then
     ioreg -r -c ArmCpu -d 1 -l -w 0 2>/dev/null || true

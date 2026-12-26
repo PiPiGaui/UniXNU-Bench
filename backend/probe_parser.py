@@ -342,6 +342,23 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
     io_providers = list(dict.fromkeys(IO_PROVIDER_RE.findall(ioreg_gpu)))
     gpu_models = list(dict.fromkeys(MODEL_PROP_RE.findall(ioreg_gpu)))
 
+    # Parse optional macOS/UniXNU system_profiler SPDisplaysDataType Metal capability summary
+    metal_info: dict[str, str] = {}
+    for line in sec.get("METAL_INFO", "").splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        kl = k.strip().lower()
+        val = v.strip()
+        if not val:
+            continue
+        if kl in ("metal support", "metal", "metal family") and "metal_support" not in metal_info:
+            metal_info["metal_support"] = val[:64]
+        elif kl == "chipset model" and "chipset" not in metal_info:
+            metal_info["chipset"] = val[:96]
+        elif kl == "total number of cores" and "gpu_cores" not in metal_info:
+            metal_info["gpu_cores"] = val[:24]
+
     gpu_name = ""
     gpu_backend = "None"
     gpu_count = 1
@@ -465,6 +482,7 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         "vram_gb": vram_gb,
         "metal_plugins": metal_plugins,
         "io_providers": io_providers,
+        "metal_info": metal_info,
     }
 
     return {

@@ -1025,3 +1025,31 @@ def test_default_leaderboard_dedupes_old_versions_while_filter_keeps_history(cli
     lb_v20 = client.get("/api/v1/leaderboard?category=overall&scope=all&verified_only=false&version=v2.0").json()
     assert lb_v20["total"] == 1
     assert lb_v20["items"][0]["id"] == id_v20
+
+
+def test_probe_parser_extracts_metal_info() -> None:
+    from backend.probe_parser import parse_terminal_probe
+
+    raw = """===UNAME===
+Darwin baldur-mac 27.3.0 Darwin Kernel Version 27.3.0 arm64
+===SW_VERS===
+ProductName:\t\tmacOS
+ProductVersion:\t\t27.3
+===IOREG_PLATFORM===
+    "model" = <"Mac17,11">
+    "compatible" = <"Mac17,11","lenovo,baldur","qcom,sm8850">
+===IOREG_GPU===
+    "MetalPluginName" = "NativeAdrenoMetal"
+===METAL_INFO===
+Graphics/Displays:
+    Adreno 840:
+      Chipset Model: Adreno 840 (NativeAdrenoMetal)
+      Type: GPU
+      Total Number of Cores: 12
+      Metal Support: Metal 3
+"""
+    parsed = parse_terminal_probe(raw)
+    mi = parsed["hardware"]["metal_info"]
+    assert mi["metal_support"] == "Metal 3"
+    assert mi["gpu_cores"] == "12"
+    assert "Adreno 840" in mi["chipset"]

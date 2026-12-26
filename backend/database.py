@@ -900,6 +900,8 @@ class Database:
                 merged_caps["metal_plugins"] = p_hw["metal_plugins"]
             if p_hw.get("io_providers"):
                 merged_caps["io_providers"] = p_hw["io_providers"]
+            if p_hw.get("metal_info"):
+                merged_caps["metal_info"] = p_hw["metal_info"]
             eff_hw = {
                 **eff_hw,
                 "arch": p_hw.get("arch") or eff_hw.get("arch", ""),
