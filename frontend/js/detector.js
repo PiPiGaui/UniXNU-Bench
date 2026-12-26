@@ -17,14 +17,37 @@ function detectOsFromBrowser(uaHints) {
     return { family: "HarmonyOS", version: m ? m[1] : "" };
   }
   if (/Android/i.test(ua) || hintPlat === "android") {
+    const pv = (uaHints?.platformVersion || "").trim();
+    if (pv) {
+      const cleanedPv = pv.replace(/(?:\.0)+$/, "");
+      const major = parseInt(cleanedPv.split(".")[0], 10);
+      if (!Number.isNaN(major) && major > 0) {
+        return { family: "Android", version: cleanedPv };
+      }
+    }
+    // Chromium UA-Reduction freezes Android UA strings to "Linux; Android 10; K"
+    if (/Android\s+10;\s*K\b/i.test(ua)) {
+      return { family: "Android", version: "" };
+    }
     const m = ua.match(/Android\s+(\d+(?:\.\d+)?)/i);
     return { family: "Android", version: m ? m[1] : "" };
   }
+  const safariVerMatch = ua.match(/Version\/(\d+\.\d+(?:\.\d+)?)/i);
+  const safariVer = safariVerMatch ? safariVerMatch[1] : "";
+  const safariMajor = safariVer ? parseInt(safariVer.split(".")[0], 10) : 0;
   if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch > 1 && !/Chrome\/|Chromium\/|Edg\//i.test(ua))) {
-    const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i) || ua.match(/Version\/(\d+\.\d+)/i);
-    return { family: "iPadOS", version: m ? m[1].replace(/_/g, ".") : "" };
+    // Apple freezes OS token at 18_6 / 18_7 starting with iPadOS 26; Safari Version/26+ carries the real OS release
+    if (safariMajor >= 26) {
+      return { family: "iPadOS", version: safariVer };
+    }
+    const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
+    return { family: "iPadOS", version: m ? m[1].replace(/_/g, ".") : safariVer };
   }
   if (/iPhone|iPod/i.test(ua)) {
+    // Apple freezes CPU iPhone OS token at 18_6 / 18_7 starting with iOS 26; Safari Version/26+ carries the real OS release
+    if (safariMajor >= 26) {
+      return { family: "iOS", version: safariVer };
+    }
     const m = ua.match(/OS\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
     return { family: "iOS", version: m ? m[1].replace(/_/g, ".") : "" };
   }
@@ -42,9 +65,9 @@ function detectOsFromBrowser(uaHints) {
     }
     const m = ua.match(/Mac OS X\s+(\d+[_\.]\d+(?:[_\.]\d+)?)/i);
     const uaVer = m ? m[1].replace(/_/g, ".") : "";
-    // Browsers freeze UA at 10.15.7 on macOS 11+ (Safari/Firefox omit userAgentData)
+    // Browsers freeze UA at 10.15.7 on macOS 11+ (Safari 26+ still exposes unified OS version in Version/XX)
     if (!uaVer || uaVer === "10.15.7") {
-      return { family: "macOS", version: "" };
+      return { family: "macOS", version: safariMajor >= 26 ? safariVer : "" };
     }
     return { family: "macOS", version: uaVer };
   }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
@@ -190,6 +191,28 @@ SORT_COLUMNS = {
     "extreme": "extreme_score",
     "newest": "created_at",
 }
+
+
+_SAFARI_VER_RE = re.compile(r"Version/(\d+\.\d+(?:\.\d+)?)", re.I)
+_ANDROID_FROZEN_UA_RE = re.compile(r"Android\s+10;\s*K\b", re.I)
+
+
+def _fix_frozen_browser_os_version(os_family: str, os_version: str, user_agent: str, verified_hw: bool) -> str:
+    """Correct frozen Safari 26+/27+ (iOS/iPadOS 18_6/18_7, macOS 10_15_7) and Chrome 'Android 10; K' placeholders."""
+    ver = str(os_version or "").strip()
+    if verified_hw or not user_agent:
+        return ver
+    if os_family in ("iOS", "iPadOS") and (not ver or ver.startswith(("18.6", "18.7"))):
+        m = _SAFARI_VER_RE.search(user_agent)
+        if m and int(m.group(1).split(".")[0]) >= 26:
+            return m.group(1)
+    elif os_family == "macOS" and (not ver or ver == "10.15.7"):
+        m = _SAFARI_VER_RE.search(user_agent)
+        if m and int(m.group(1).split(".")[0]) >= 26:
+            return m.group(1)
+    elif os_family == "Android" and ver == "10" and _ANDROID_FROZEN_UA_RE.search(user_agent):
+        return ""
+    return ver
 
 
 def normalize_bench_version(client_version: str) -> str:
@@ -1141,6 +1164,13 @@ class Database:
                 soc_name = soc_info.get("name") or soc_name
             if not soc_name_zh or soc_name_zh == row["soc_id"]:
                 soc_name_zh = soc_info.get("name_zh") or soc_name_zh
+        verified_flag = bool(row["verified_hw"]) if "verified_hw" in row.keys() else False
+        eff_os_ver = _fix_frozen_browser_os_version(
+            row["os_family"],
+            row["os_version"],
+            str(hw_blob.get("user_agent") or ""),
+            verified_flag,
+        )
         return {
             "id": row["id"],
             "created_at": row["created_at"],
@@ -1160,7 +1190,7 @@ class Database:
             "notes": row["notes"],
             "os": {
                 "family": row["os_family"],
-                "version": row["os_version"],
+                "version": eff_os_ver,
                 "build": row["os_build"],
                 "page_size_bytes": row["page_size_bytes"],
                 "spoofed_model": row["spoofed_model"],

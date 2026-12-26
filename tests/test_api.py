@@ -954,3 +954,23 @@ def test_legacy_v1_ticket_compat_and_v2_missing_subtest_rejected(client: TestCli
     )
     assert r_drop.status_code == 400
     assert "checksum" in r_drop.json()["detail"].lower()
+
+
+def test_frozen_browser_os_version_correction() -> None:
+    from backend.database import _fix_frozen_browser_os_version
+
+    ios_ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1"
+    ipad_ua = "Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1"
+    mac_ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15"
+    and_ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+
+    assert _fix_frozen_browser_os_version("iOS", "18.7", ios_ua, False) == "27.0.1"
+    assert _fix_frozen_browser_os_version("iPadOS", "18.7", ipad_ua, False) == "27.3"
+    assert _fix_frozen_browser_os_version("macOS", "", mac_ua, False) == "27.3"
+    assert _fix_frozen_browser_os_version("Android", "10", and_ua, False) == ""
+    # Verified terminal probe rows are never overridden
+    assert _fix_frozen_browser_os_version("Android", "10", and_ua, True) == "10"
+    assert _fix_frozen_browser_os_version("iOS", "18.7", ios_ua, True) == "18.7"
+    # Real pre-26 Safari 18.7 stays 18.7
+    old_ios_ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1"
+    assert _fix_frozen_browser_os_version("iOS", "18.7", old_ios_ua, False) == "18.7"
