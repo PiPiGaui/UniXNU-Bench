@@ -1,7 +1,7 @@
 /**
  * Live Metal / GPU Feature Compatibility Probe (BSD-2-Clause-Patent).
  *
- * Runs 25 real runtime checks across WebGL2 & WebGPU pipelines (which Safari/WebKit
+ * Runs 36 real runtime checks across WebGL2, WebGL1 & WebGPU pipelines (which Safari/WebKit
  * maps directly onto Metal on macOS, iPadOS, iOS, and UniXNU). Rather than trusting
  * extension strings alone, critical features compile shaders, render to offscreen
  * FBOs, execute compute shaders, and read back pixels/buffers to catch broken,
@@ -10,7 +10,7 @@
 
 function makeCheck(id, group, zh, en, status, detail = "") {
   // status: "pass" | "compat" | "fail" | "unsupported"
-  return { id, group, zh, en, status, detail: String(detail || "").slice(0, 120) };
+  return { id, group, zh, en, status, detail: String(detail || "").slice(0, 240) };
 }
 
 function compileProgram(gl, vsSrc, fsSrc, varyings = null) {
@@ -936,28 +936,32 @@ function probeWebGLChecks() {
       flatFbo.destroy();
     }
 
-    // 25. Nested struct + array varying flattening (VS -> FS stage-in struct)
+    // 25. Flat struct + array varying flattening (VS -> FS stage-in struct)
+    // Note: GLSL ES 3.00 forbids in/out interface blocks and structs containing arrays/structs.
     const svFbo = makeRgba8Fbo(8, 8);
     try {
       const { program, error } = compileProgram(gl, `#version 300 es
         layout(location=0) in vec2 aPos;
-        struct Inner { float w[2]; };
-        out VOut { vec2 c; Inner inn; } vOut;
+        struct VOut { vec2 c; vec2 w; };
+        out VOut vOut;
+        out float vArr[2];
         void main() {
           vOut.c = vec2(0.25, 0.75);
-          vOut.inn.w[0] = 0.2;
-          vOut.inn.w[1] = 0.4;
+          vOut.w = vec2(0.1, 0.2);
+          vArr[0] = 0.2;
+          vArr[1] = 0.1;
           gl_Position = vec4(aPos, 0.0, 1.0);
         }`, `#version 300 es
         precision highp float;
-        struct Inner { float w[2]; };
-        in VOut { vec2 c; Inner inn; } vIn;
+        struct VOut { vec2 c; vec2 w; };
+        in VOut vOut;
+        in float vArr[2];
         out vec4 fragColor;
         void main() {
-          fragColor = vec4(vIn.c.x, vIn.c.y, vIn.inn.w[0] + vIn.inn.w[1], 1.0);
+          fragColor = vec4(vOut.c.x, vOut.c.y, vOut.w.x + vOut.w.y + vArr[0] + vArr[1], 1.0);
         }`);
       if (!program) {
-        checks.push(makeCheck("glsl_struct_array_varying", "translate", "嵌套 Struct/数组 Varying 拍平", "Nested Struct Varying", "fail", error));
+        checks.push(makeCheck("glsl_struct_array_varying", "translate", "Struct 与数组 Varying 拍平", "Struct & Array Varying", "fail", error));
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, svFbo.fb);
         gl.viewport(0, 0, 8, 8);
@@ -968,13 +972,14 @@ function probeWebGLChecks() {
         gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
         gl.deleteProgram(program);
         const ok = Math.abs(p[0] - 64) <= 6 && Math.abs(p[1] - 191) <= 6 && Math.abs(p[2] - 153) <= 6;
-        checks.push(makeCheck("glsl_struct_array_varying", "translate", "嵌套 Struct/数组 Varying 拍平", "Nested Struct Varying", ok ? "pass" : "fail", ok ? "Block flatten OK" : `got ${p[0]},${p[1]},${p[2]}`));
+        checks.push(makeCheck("glsl_struct_array_varying", "translate", "Struct 与数组 Varying 拍平", "Struct & Array Varying", ok ? "pass" : "fail", ok ? "Struct+arr OK" : `got ${p[0]},${p[1]},${p[2]}`));
       }
     } finally {
       svFbo.destroy();
     }
 
-    // 26. Dynamic switch with fall-through + discard_fragment()
+    // 26. Dynamic switch with fall-through + deferred discard_fragment()
+    // Deferred kill avoids ANGLE D3D11/FXC GL_INVALID_OPERATION on inline discard inside switch.
     const swFbo = makeRgba8Fbo(16, 4);
     try {
       const { program, error } = compileProgram(gl, basicVS, `#version 300 es
@@ -984,6 +989,7 @@ function probeWebGLChecks() {
         void main() {
           int sel = int(floor(gl_FragCoord.x / 4.0));
           float acc = 0.0;
+          bool kill = false;
           switch (sel) {
             case 0:
               acc += 0.2;
@@ -992,11 +998,13 @@ function probeWebGLChecks() {
               acc += 0.4;
               break;
             case 2:
-              discard;
+              kill = true;
+              break;
             default:
               acc = 0.9;
               break;
           }
+          if (kill) discard;
           fragColor = vec4(acc, 0.5, 1.0, 1.0);
         }`);
       if (!program) {
@@ -1004,7 +1012,8 @@ function probeWebGLChecks() {
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, swFbo.fb);
         gl.viewport(0, 0, 16, 4);
-        gl.clearColor(0.0, 0.0, 0.0, 1.0);
+        // Clear to bright green so case 2 proves discard preserved the background instead of drawing zero.
+        gl.clearColor(0.0, 0.8, 0.0, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.useProgram(program);
         gl.bindVertexArray(quad.vao);
@@ -1012,9 +1021,9 @@ function probeWebGLChecks() {
         const px = new Uint8Array(16 * 4);
         gl.readPixels(0, 2, 16, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         gl.deleteProgram(program);
-        const c0 = px[2 * 4], c1 = px[6 * 4], c2 = px[10 * 4], c3 = px[14 * 4];
-        const ok = Math.abs(c0 - 153) <= 8 && Math.abs(c1 - 102) <= 8 && c2 <= 6 && Math.abs(c3 - 230) <= 8;
-        checks.push(makeCheck("glsl_switch_fallthrough", "translate", "switch 穿透与 discard 控制流", "switch Fall-through & discard", ok ? "pass" : "fail", ok ? "4 cases OK" : `got ${c0}/${c1}/${c2}/${c3}`));
+        const c0 = px[2 * 4], c1 = px[6 * 4], c2g = px[10 * 4 + 1], c2b = px[10 * 4 + 2], c3 = px[14 * 4];
+        const ok = Math.abs(c0 - 153) <= 8 && Math.abs(c1 - 102) <= 8 && c2g >= 190 && c2b <= 10 && Math.abs(c3 - 230) <= 8;
+        checks.push(makeCheck("glsl_switch_fallthrough", "translate", "switch 穿透与 discard 控制流", "switch Fall-through & discard", ok ? "pass" : "fail", ok ? "4 cases OK" : `got ${c0}/${c1}/g${c2g}b${c2b}/${c3}`));
       }
     } finally {
       swFbo.destroy();
