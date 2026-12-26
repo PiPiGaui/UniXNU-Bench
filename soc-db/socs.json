@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "socs": [
     {
       "id": "SM8850P",
@@ -11,8 +11,19 @@
       "cores": "2× Oryon Prime + 6× Oryon Performance",
       "core_count": 8,
       "gpu": "Adreno 840",
-      "compatible_aliases": ["qcom,sm8850p", "qcom,kaanapali-p"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3", "sve2"],
+      "compatible_aliases": [
+        "qcom,sm8850p",
+        "qcom,kaanapali-p"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3",
+        "sve2"
+      ],
       "tier": "flagship"
     },
     {
@@ -25,8 +36,19 @@
       "cores": "2× Oryon Prime + 6× Oryon Performance",
       "core_count": 8,
       "gpu": "Adreno 840",
-      "compatible_aliases": ["qcom,sm8850", "qcom,kaanapali"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "qcom,sm8850",
+        "qcom,kaanapali",
+        "qcom,canoe"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -39,8 +61,17 @@
       "cores": "2× Oryon Prime + 6× Oryon Performance",
       "core_count": 8,
       "gpu": "Adreno 829",
-      "compatible_aliases": ["qcom,sm8845", "qcom,alor"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8845",
+        "qcom,alor"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "flagship"
     },
     {
@@ -53,8 +84,18 @@
       "cores": "2× Oryon Prime + 6× Oryon Performance",
       "core_count": 8,
       "gpu": "Adreno 830",
-      "compatible_aliases": ["qcom,sm8750p", "qcom,sun-p"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "qcom,sm8750p",
+        "qcom,sun-p"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -67,8 +108,19 @@
       "cores": "2× Oryon Prime + 6× Oryon Performance",
       "core_count": 8,
       "gpu": "Adreno 830",
-      "compatible_aliases": ["qcom,sm8750", "qcom,sun", "qcom,pakala"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "qcom,sm8750",
+        "qcom,sun",
+        "qcom,pakala"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -81,8 +133,16 @@
       "cores": "1× Cortex-X4 + 7× Cortex-A720",
       "core_count": 8,
       "gpu": "Adreno 825",
-      "compatible_aliases": ["qcom,sm8735"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8735"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "upper-mid"
     },
     {
@@ -95,8 +155,19 @@
       "cores": "1× Cortex-X4 + 5× Cortex-A720 + 2× Cortex-A520",
       "core_count": 8,
       "gpu": "Adreno 750",
-      "compatible_aliases": ["qcom,sm8650", "qcom,pineapple"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "qcom,sm8650",
+        "qcom,pineapple",
+        "pineapple"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -109,8 +180,17 @@
       "cores": "1× Cortex-X4 + 4× Cortex-A720 + 3× Cortex-A520",
       "core_count": 8,
       "gpu": "Adreno 735",
-      "compatible_aliases": ["qcom,sm8635", "qcom,cliffs"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8635",
+        "qcom,cliffs"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "upper-mid"
     },
     {
@@ -123,8 +203,19 @@
       "cores": "1× Cortex-X3 + 2× Cortex-A715 + 2× Cortex-A710 + 3× Cortex-A510",
       "core_count": 8,
       "gpu": "Adreno 740",
-      "compatible_aliases": ["qcom,sm8550", "qcom,kalama", "qcom,kalama-mtp"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "qcom,sm8550",
+        "qcom,kalama",
+        "qcom,kalama-mtp"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -137,8 +228,17 @@
       "cores": "1× Cortex-X2 + 3× Cortex-A710 + 4× Cortex-A510",
       "core_count": 8,
       "gpu": "Adreno 730",
-      "compatible_aliases": ["qcom,sm8475", "qcom,cape"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8475",
+        "qcom,cape"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "flagship"
     },
     {
@@ -151,8 +251,17 @@
       "cores": "1× Cortex-X2 + 3× Cortex-A710 + 4× Cortex-A510",
       "core_count": 8,
       "gpu": "Adreno 730",
-      "compatible_aliases": ["qcom,sm8450", "qcom,taro"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8450",
+        "qcom,taro"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "flagship"
     },
     {
@@ -165,8 +274,17 @@
       "cores": "1× Cortex-X1 + 3× Cortex-A78 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Adreno 660",
-      "compatible_aliases": ["qcom,sm8350", "qcom,lahaina"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8350",
+        "qcom,lahaina",
+        "qcom,sm8350-ac",
+        "qcom,lahaina-p"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "flagship"
     },
     {
@@ -179,8 +297,14 @@
       "cores": "1× Cortex-A77 Prime + 3× Cortex-A77 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Adreno 650",
-      "compatible_aliases": ["qcom,sm8250-ac"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8250-ac"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "upper-mid"
     },
     {
@@ -193,8 +317,15 @@
       "cores": "1× Cortex-A77 Prime + 3× Cortex-A77 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Adreno 650",
-      "compatible_aliases": ["qcom,sm8250", "qcom,kona"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8250",
+        "qcom,kona"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "classic"
     },
     {
@@ -207,8 +338,16 @@
       "cores": "1× Cortex-A76 Prime + 3× Cortex-A76 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Adreno 640",
-      "compatible_aliases": ["qcom,sm8150", "qcom,msmnile"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "qcom,sm8150",
+        "qcom,msmnile",
+        "qcom,sm8150-ac"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "classic"
     },
     {
@@ -221,8 +360,14 @@
       "cores": "4× Cortex-A75 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Adreno 630",
-      "compatible_aliases": ["qcom,sdm845", "qcom,napali"],
-      "expected_isa": ["neon", "aes"],
+      "compatible_aliases": [
+        "qcom,sdm845",
+        "qcom,napali"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
       "tier": "classic"
     },
     {
@@ -235,8 +380,13 @@
       "cores": "4× Kryo 280 Gold + 4× Kryo 280 Silver",
       "core_count": 8,
       "gpu": "Adreno 540",
-      "compatible_aliases": ["qcom,msm8998"],
-      "expected_isa": ["neon", "aes"],
+      "compatible_aliases": [
+        "qcom,msm8998"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
       "tier": "legacy"
     },
     {
@@ -249,8 +399,16 @@
       "cores": "1× Cortex-X4 + 4× Cortex-A720 + 3× Cortex-A520",
       "core_count": 8,
       "gpu": "Adreno 732",
-      "compatible_aliases": ["qcom,sm7675"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm7675"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "upper-mid"
     },
     {
@@ -263,8 +421,17 @@
       "cores": "1× Cortex-A720 Prime + 3× Cortex-A720 + 4× Cortex-A520",
       "core_count": 8,
       "gpu": "Adreno 810",
-      "compatible_aliases": ["qcom,sm7635", "qcom,volcano"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm7635",
+        "qcom,volcano"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "midrange"
     },
     {
@@ -277,8 +444,17 @@
       "cores": "1× Cortex-X2 + 3× Cortex-A710 + 4× Cortex-A510",
       "core_count": 8,
       "gpu": "Adreno 725",
-      "compatible_aliases": ["qcom,sm7475", "qcom,ukee"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes"],
+      "compatible_aliases": [
+        "qcom,sm7475",
+        "qcom,ukee"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
       "tier": "midrange"
     },
     {
@@ -291,8 +467,13 @@
       "cores": "4× Kryo 260 Gold + 4× Kryo 260 Silver",
       "core_count": 8,
       "gpu": "Adreno 512",
-      "compatible_aliases": ["qcom,sdm660"],
-      "expected_isa": ["neon", "aes"],
+      "compatible_aliases": [
+        "qcom,sdm660"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
       "tier": "legacy"
     },
     {
@@ -305,8 +486,17 @@
       "cores": "1× Cortex-X925 + 3× Cortex-X4 + 4× Cortex-A720",
       "core_count": 8,
       "gpu": "Immortalis-G925 MC12",
-      "compatible_aliases": ["mediatek,mt6991"],
-      "expected_isa": ["neon", "dotprod", "i8mm", "bf16", "aes", "sha3"],
+      "compatible_aliases": [
+        "mediatek,mt6991"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
       "tier": "flagship"
     },
     {
@@ -319,8 +509,14 @@
       "cores": "2× Cortex-A76 + 6× Cortex-A55",
       "core_count": 8,
       "gpu": "Mali-G57 MC2",
-      "compatible_aliases": ["mediatek,mt6833"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "mediatek,mt6833"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "midrange"
     },
     {
@@ -333,8 +529,12 @@
       "cores": "4× Cortex-A35",
       "core_count": 4,
       "gpu": "PowerVR GE8300",
-      "compatible_aliases": ["mediatek,mt8167"],
-      "expected_isa": ["neon"],
+      "compatible_aliases": [
+        "mediatek,mt8167"
+      ],
+      "expected_isa": [
+        "neon"
+      ],
       "tier": "legacy"
     },
     {
@@ -347,8 +547,15 @@
       "cores": "2× Cortex-X1 + 2× Cortex-A76 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Mali-G78 MP20",
-      "compatible_aliases": ["google,gs101", "samsung,gs101"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "google,gs101",
+        "samsung,gs101"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "classic"
     },
     {
@@ -361,8 +568,14 @@
       "cores": "2× Mongoose M4 + 2× Cortex-A75 + 4× Cortex-A55",
       "core_count": 8,
       "gpu": "Mali-G76 MP12",
-      "compatible_aliases": ["samsung,exynos9825"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "samsung,exynos9825"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "classic"
     },
     {
@@ -375,9 +588,1289 @@
       "cores": "2× Cortex-A75 + 6× Cortex-A55",
       "core_count": 8,
       "gpu": "Mali-G52 MP2",
-      "compatible_aliases": ["sprd,ums512", "unisoc,ums512"],
-      "expected_isa": ["neon", "dotprod", "aes"],
+      "compatible_aliases": [
+        "sprd,ums512",
+        "unisoc,ums512"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
       "tier": "entry"
+    },
+    {
+      "id": "SM8975",
+      "name": "Snapdragon 8 Elite Extreme Gen 6",
+      "name_zh": "骁龙 8 Elite Extreme Gen 6（SM8975）",
+      "vendor": "Qualcomm",
+      "arch": "Oryon Gen 3",
+      "process": "2nm",
+      "cores": "2× Oryon Prime + 6× Oryon Performance",
+      "core_count": 8,
+      "gpu": "Adreno 850",
+      "compatible_aliases": [
+        "qcom,sm8975"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "SM8750-AC",
+      "name": "Snapdragon 8 Elite for Galaxy",
+      "name_zh": "骁龙 8 至尊版 for Galaxy（SM8750-AC）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon Gen 2",
+      "process": "3nm",
+      "cores": "2× Oryon Prime + 6× Oryon Performance",
+      "core_count": 8,
+      "gpu": "Adreno 830",
+      "compatible_aliases": [
+        "qcom,sm8750-ac",
+        "qcom,sm8750-ab"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "SM8650-AC",
+      "name": "Snapdragon 8 Gen 3 for Galaxy",
+      "name_zh": "骁龙 8 Gen 3 for Galaxy（SM8650-AC）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "1× Cortex-X4 + 5× Cortex-A720 + 2× Cortex-A520",
+      "core_count": 8,
+      "gpu": "Adreno 750",
+      "compatible_aliases": [
+        "qcom,sm8650-ac"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "SM8650Q-AB",
+      "name": "Snapdragon 8 Gen 3 (Q-AB)",
+      "name_zh": "骁龙 8 Gen 3（SM8650Q-AB）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "Snapdragon 8 Gen 3 Kryo variant",
+      "core_count": 8,
+      "gpu": "Adreno 750",
+      "compatible_aliases": [
+        "qcom,sm8650q-ab",
+        "sm8650q-ab"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "SM8550-AC",
+      "name": "Snapdragon 8 Gen 2 for Galaxy",
+      "name_zh": "骁龙 8 Gen 2 for Galaxy（SM8550-AC）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "1× Cortex-X3 + 2× Cortex-A715 + 2× Cortex-A710 + 3× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Adreno 740",
+      "compatible_aliases": [
+        "qcom,sm8550-ac",
+        "qcom,sm8550-ab"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "X1E-84-100",
+      "name": "Snapdragon X Elite (X1E-84-100)",
+      "name_zh": "骁龙 X Elite（X1E-84-100）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon",
+      "process": "4nm",
+      "cores": "12× Oryon",
+      "core_count": 12,
+      "gpu": "Adreno X1-85",
+      "compatible_aliases": [
+        "qcom,x1e84100",
+        "x1e84100",
+        "x1e-84-100"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "X1E-80-100",
+      "name": "Snapdragon X Elite (X1E-80-100)",
+      "name_zh": "骁龙 X Elite（X1E-80-100）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon",
+      "process": "4nm",
+      "cores": "12× Oryon",
+      "core_count": 12,
+      "gpu": "Adreno X1-85",
+      "compatible_aliases": [
+        "qcom,x1e80100",
+        "x1e80100",
+        "x1e-80-100",
+        "x1e-80"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "X1E-78-100",
+      "name": "Snapdragon X Elite (X1E-78-100)",
+      "name_zh": "骁龙 X Elite（X1E-78-100）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon",
+      "process": "4nm",
+      "cores": "12× Oryon",
+      "core_count": 12,
+      "gpu": "Adreno X1-85",
+      "compatible_aliases": [
+        "qcom,x1e78100",
+        "x1e78100",
+        "x1e-78-100"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "X1P-64-100",
+      "name": "Snapdragon X Plus (X1P-64-100)",
+      "name_zh": "骁龙 X Plus（X1P-64-100）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon",
+      "process": "4nm",
+      "cores": "10× Oryon",
+      "core_count": 10,
+      "gpu": "Adreno X1-85",
+      "compatible_aliases": [
+        "qcom,x1p64100",
+        "x1p64100",
+        "x1p-64-100"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "upper-mid"
+    },
+    {
+      "id": "X1P-42-100",
+      "name": "Snapdragon X Plus (X1P-42-100)",
+      "name_zh": "骁龙 X Plus（X1P-42-100）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.7 / Oryon",
+      "process": "4nm",
+      "cores": "8× Oryon",
+      "core_count": 8,
+      "gpu": "Adreno X1-45",
+      "compatible_aliases": [
+        "qcom,x1p42100",
+        "x1p42100",
+        "x1p-42-100",
+        "x1p-42"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SC8280XP",
+      "name": "Snapdragon 8cx Gen 3",
+      "name_zh": "骁龙 8cx Gen 3（SC8280XP）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.4 / Kryo",
+      "process": "5nm",
+      "cores": "4× Cortex-X1 + 4× Cortex-A78",
+      "core_count": 8,
+      "gpu": "Adreno 690",
+      "compatible_aliases": [
+        "qcom,sc8280xp"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "upper-mid"
+    },
+    {
+      "id": "SM7550",
+      "name": "Snapdragon 7 Gen 3",
+      "name_zh": "骁龙 7 Gen 3（SM7550）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "1× Cortex-A715 Prime + 3× Cortex-A715 + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Adreno 720",
+      "compatible_aliases": [
+        "qcom,sm7550",
+        "qcom,crow"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7450",
+      "name": "Snapdragon 7 Gen 1",
+      "name_zh": "骁龙 7 Gen 1（SM7450）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "1× Cortex-A710 Prime + 3× Cortex-A710 + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Adreno 644",
+      "compatible_aliases": [
+        "qcom,sm7450",
+        "qcom,sm7450-ab"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7435",
+      "name": "Snapdragon 7s Gen 2",
+      "name_zh": "骁龙 7s Gen 2（SM7435）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "4nm",
+      "cores": "4× Cortex-A78 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 710",
+      "compatible_aliases": [
+        "qcom,sm7435",
+        "qcom,sm7435-ab"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7325",
+      "name": "Snapdragon 778G / 782G",
+      "name_zh": "骁龙 778G / 782G（SM7325）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "1× Cortex-A78 Prime + 3× Cortex-A78 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 642L",
+      "compatible_aliases": [
+        "qcom,sm7325",
+        "qcom,sm7325-ae",
+        "qcom,sm7325-af",
+        "qcom,yupik"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7250",
+      "name": "Snapdragon 765 / 765G / 768G",
+      "name_zh": "骁龙 765G / 768G（SM7250）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "7nm",
+      "cores": "1× Cortex-A76 Prime + 1× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 620",
+      "compatible_aliases": [
+        "qcom,sm7250",
+        "qcom,lito"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7225",
+      "name": "Snapdragon 750G",
+      "name_zh": "骁龙 750G（SM7225）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "2× Cortex-A77 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 619",
+      "compatible_aliases": [
+        "qcom,sm7225",
+        "qcom,lagoon"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7150",
+      "name": "Snapdragon 730 / 730G / 732G",
+      "name_zh": "骁龙 730G / 732G（SM7150）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 618",
+      "compatible_aliases": [
+        "qcom,sm7150",
+        "qcom,sm7150-ac"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM7125",
+      "name": "Snapdragon 720G",
+      "name_zh": "骁龙 720G（SM7125）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 618",
+      "compatible_aliases": [
+        "qcom,sm7125",
+        "qcom,atoll"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SDM710",
+      "name": "Snapdragon 710",
+      "name_zh": "骁龙 710（SDM710）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "10nm",
+      "cores": "2× Cortex-A75 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 616",
+      "compatible_aliases": [
+        "qcom,sdm710",
+        "qcom,sdm712"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "classic"
+    },
+    {
+      "id": "SM6450",
+      "name": "Snapdragon 6 Gen 1",
+      "name_zh": "骁龙 6 Gen 1（SM6450）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "4nm",
+      "cores": "4× Cortex-A78 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 710",
+      "compatible_aliases": [
+        "qcom,sm6450",
+        "qcom,parrot"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM6375",
+      "name": "Snapdragon 695",
+      "name_zh": "骁龙 695（SM6375）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "2× Cortex-A78 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 619",
+      "compatible_aliases": [
+        "qcom,sm6375",
+        "qcom,holi"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM6350",
+      "name": "Snapdragon 690",
+      "name_zh": "骁龙 690（SM6350）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "2× Cortex-A77 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 619L",
+      "compatible_aliases": [
+        "qcom,sm6350"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "SM6225",
+      "name": "Snapdragon 680 / 685",
+      "name_zh": "骁龙 680 / 685（SM6225）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "6nm",
+      "cores": "4× Cortex-A73 + 4× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Adreno 610",
+      "compatible_aliases": [
+        "qcom,sm6225",
+        "qcom,khaje"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "SM6125",
+      "name": "Snapdragon 665",
+      "name_zh": "骁龙 665（SM6125）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "11nm",
+      "cores": "4× Cortex-A73 + 4× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Adreno 610",
+      "compatible_aliases": [
+        "qcom,sm6125",
+        "qcom,trinket"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "SM6115",
+      "name": "Snapdragon 662 / 6s Gen 1",
+      "name_zh": "骁龙 662（SM6115）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "11nm",
+      "cores": "4× Cortex-A73 + 4× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Adreno 610",
+      "compatible_aliases": [
+        "qcom,sm6115",
+        "qcom,bengal"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "SM4350",
+      "name": "Snapdragon 480 / 480+",
+      "name_zh": "骁龙 480（SM4350）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Adreno 619",
+      "compatible_aliases": [
+        "qcom,sm4350"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "SDM636",
+      "name": "Snapdragon 636",
+      "name_zh": "骁龙 636（SDM636）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "14nm",
+      "cores": "4× Kryo 260 Gold + 4× Kryo 260 Silver",
+      "core_count": 8,
+      "gpu": "Adreno 509",
+      "compatible_aliases": [
+        "qcom,sdm636"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "MSM8996",
+      "name": "Snapdragon 820 / 821",
+      "name_zh": "骁龙 820 / 821（MSM8996）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "14nm",
+      "cores": "2× Kryo + 2× Kryo",
+      "core_count": 4,
+      "gpu": "Adreno 530",
+      "compatible_aliases": [
+        "qcom,msm8996",
+        "qcom,msm8996pro"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "MSM8992",
+      "name": "Snapdragon 808",
+      "name_zh": "骁龙 808（MSM8992）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "20nm",
+      "cores": "2× Cortex-A57 + 4× Cortex-A53",
+      "core_count": 6,
+      "gpu": "Adreno 418",
+      "compatible_aliases": [
+        "qcom,msm8992"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "MSM8956",
+      "name": "Snapdragon 650",
+      "name_zh": "骁龙 650（MSM8956）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "28nm",
+      "cores": "2× Cortex-A72 + 4× Cortex-A53",
+      "core_count": 6,
+      "gpu": "Adreno 510",
+      "compatible_aliases": [
+        "qcom,msm8956"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "MSM8953",
+      "name": "Snapdragon 625",
+      "name_zh": "骁龙 625（MSM8953）",
+      "vendor": "Qualcomm",
+      "arch": "ARMv8.0",
+      "process": "14nm",
+      "cores": "8× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Adreno 506",
+      "compatible_aliases": [
+        "qcom,msm8953"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "MT6993",
+      "name": "Dimensity 9500",
+      "name_zh": "天玑 9500（MT6993）",
+      "vendor": "MediaTek",
+      "arch": "ARMv9.3",
+      "process": "3nm",
+      "cores": "8-core All-Big-Core",
+      "core_count": 8,
+      "gpu": "Mali-G1 Ultra MC12",
+      "compatible_aliases": [
+        "mediatek,mt6993"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "MT6989",
+      "name": "Dimensity 9300 / 9300+",
+      "name_zh": "天玑 9300（MT6989）",
+      "vendor": "MediaTek",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "4× Cortex-X4 + 4× Cortex-A720",
+      "core_count": 8,
+      "gpu": "Immortalis-G720 MC12",
+      "compatible_aliases": [
+        "mediatek,mt6989"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "MT6899",
+      "name": "Dimensity 8400",
+      "name_zh": "天玑 8400（MT6899）",
+      "vendor": "MediaTek",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "8× Cortex-A725",
+      "core_count": 8,
+      "gpu": "Mali-G720 MC7",
+      "compatible_aliases": [
+        "mediatek,mt6899"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "upper-mid"
+    },
+    {
+      "id": "MT6897",
+      "name": "Dimensity 8300 / 8350",
+      "name_zh": "天玑 8300（MT6897）",
+      "vendor": "MediaTek",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "4× Cortex-A715 + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Mali-G615 MC6",
+      "compatible_aliases": [
+        "mediatek,mt6897"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "upper-mid"
+    },
+    {
+      "id": "MT6878",
+      "name": "Dimensity 7300",
+      "name_zh": "天玑 7300（MT6878）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.2",
+      "process": "4nm",
+      "cores": "4× Cortex-A78 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G615 MC2",
+      "compatible_aliases": [
+        "mediatek,mt6878"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "MT6877",
+      "name": "Dimensity 900 / 920 / 7050",
+      "name_zh": "天玑 920 / 7050（MT6877）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "2× Cortex-A78 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G68 MC4",
+      "compatible_aliases": [
+        "mediatek,mt6877"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "MT6835",
+      "name": "Dimensity 6100+ / 6300",
+      "name_zh": "天玑 6300（MT6835）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G57 MC2",
+      "compatible_aliases": [
+        "mediatek,mt6835"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "MT6789",
+      "name": "Helio G99",
+      "name_zh": "联发科 Helio G99（MT6789）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G57 MC2",
+      "compatible_aliases": [
+        "mediatek,mt6789"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "MT6768",
+      "name": "Helio G80 / G85 / P65",
+      "name_zh": "联发科 Helio G85（MT6768）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.2",
+      "process": "12nm",
+      "cores": "2× Cortex-A75 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G52 MC2",
+      "compatible_aliases": [
+        "mediatek,mt6768"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "MT6765",
+      "name": "Helio P35 / G35",
+      "name_zh": "联发科 Helio P35 / G35（MT6765）",
+      "vendor": "MediaTek",
+      "arch": "ARMv8.0",
+      "process": "12nm",
+      "cores": "8× Cortex-A53",
+      "core_count": 8,
+      "gpu": "PowerVR GE8320",
+      "compatible_aliases": [
+        "mediatek,mt6765"
+      ],
+      "expected_isa": [
+        "neon"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "GS201",
+      "name": "Google Tensor G2",
+      "name_zh": "Google Tensor G2（GS201）",
+      "vendor": "Google",
+      "arch": "ARMv8.2",
+      "process": "5nm",
+      "cores": "2× Cortex-X1 + 2× Cortex-A78 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G710 MP7",
+      "compatible_aliases": [
+        "google,gs201",
+        "samsung,gs201"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "classic"
+    },
+    {
+      "id": "GS301",
+      "name": "Google Tensor G3",
+      "name_zh": "Google Tensor G3（GS301）",
+      "vendor": "Google",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "1× Cortex-X3 + 4× Cortex-A715 + 4× Cortex-A510",
+      "core_count": 9,
+      "gpu": "Mali-G715 MP7",
+      "compatible_aliases": [
+        "google,gs301",
+        "google,zuma"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "GS401",
+      "name": "Google Tensor G4",
+      "name_zh": "Google Tensor G4（ZumaPro）",
+      "vendor": "Google",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "1× Cortex-X4 + 3× Cortex-A720 + 4× Cortex-A520",
+      "core_count": 8,
+      "gpu": "Mali-G715 MP7",
+      "compatible_aliases": [
+        "google,gs401",
+        "google,zumapro",
+        "zumapro"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "GS501",
+      "name": "Google Tensor G5",
+      "name_zh": "Google Tensor G5（Laguna）",
+      "vendor": "Google",
+      "arch": "ARMv9.2",
+      "process": "3nm",
+      "cores": "1× Cortex-X4 + 5× Cortex-A725 + 2× Cortex-A520",
+      "core_count": 8,
+      "gpu": "PowerVR DXT-48-1536",
+      "compatible_aliases": [
+        "google,gs501",
+        "google,laguna"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "exynos2400",
+      "name": "Samsung Exynos 2400",
+      "name_zh": "三星 Exynos 2400",
+      "vendor": "Samsung",
+      "arch": "ARMv9.2",
+      "process": "4nm",
+      "cores": "1× Cortex-X4 + 5× Cortex-A720 + 4× Cortex-A520",
+      "core_count": 10,
+      "gpu": "Xclipse 940",
+      "compatible_aliases": [
+        "samsung,exynos2400",
+        "exynos 2400"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "exynos2200",
+      "name": "Samsung Exynos 2200",
+      "name_zh": "三星 Exynos 2200",
+      "vendor": "Samsung",
+      "arch": "ARMv9.0",
+      "process": "4nm",
+      "cores": "1× Cortex-X2 + 3× Cortex-A710 + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Xclipse 920",
+      "compatible_aliases": [
+        "samsung,exynos2200",
+        "exynos 2200"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "exynos990",
+      "name": "Samsung Exynos 990",
+      "name_zh": "三星 Exynos 990",
+      "vendor": "Samsung",
+      "arch": "ARMv8.2",
+      "process": "7nm EUV",
+      "cores": "2× Mongoose M5 + 2× Cortex-A76 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G77 MP11",
+      "compatible_aliases": [
+        "samsung,exynos990",
+        "exynos 990"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "classic"
+    },
+    {
+      "id": "exynos9810",
+      "name": "Samsung Exynos 9810",
+      "name_zh": "三星 Exynos 9810",
+      "vendor": "Samsung",
+      "arch": "ARMv8.2",
+      "process": "10nm",
+      "cores": "4× Mongoose M3 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G72 MP18",
+      "compatible_aliases": [
+        "samsung,exynos9810",
+        "exynos 9810"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "classic"
+    },
+    {
+      "id": "exynos8890",
+      "name": "Samsung Exynos 8890",
+      "name_zh": "三星 Exynos 8890",
+      "vendor": "Samsung",
+      "arch": "ARMv8.0",
+      "process": "14nm",
+      "cores": "4× Mongoose M1 + 4× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Mali-T880 MP12",
+      "compatible_aliases": [
+        "samsung,exynos8890",
+        "exynos 8890"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "exynos7870",
+      "name": "Samsung Exynos 7870",
+      "name_zh": "三星 Exynos 7870",
+      "vendor": "Samsung",
+      "arch": "ARMv8.0",
+      "process": "14nm",
+      "cores": "8× Cortex-A53",
+      "core_count": 8,
+      "gpu": "Mali-T830 MP1",
+      "compatible_aliases": [
+        "samsung,exynos7870",
+        "exynos 7870"
+      ],
+      "expected_isa": [
+        "neon",
+        "aes"
+      ],
+      "tier": "legacy"
+    },
+    {
+      "id": "Kirin 9020",
+      "name": "HiSilicon Kirin 9020",
+      "name_zh": "麒麟 9020",
+      "vendor": "HiSilicon",
+      "arch": "ARMv8 / Taishan",
+      "process": "7nm-class",
+      "cores": "1× Taishan V123 + 3× Taishan V120 + 4× Taishan Tiny",
+      "core_count": 8,
+      "gpu": "Maleoon 920",
+      "compatible_aliases": [
+        "hisilicon,kirin9020",
+        "kirin9020"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "Kirin 9010",
+      "name": "HiSilicon Kirin 9010",
+      "name_zh": "麒麟 9010",
+      "vendor": "HiSilicon",
+      "arch": "ARMv8 / Taishan",
+      "process": "7nm-class",
+      "cores": "1× Taishan + 3× Taishan + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Maleoon 910",
+      "compatible_aliases": [
+        "hisilicon,kirin9010",
+        "kirin9010"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "Kirin 9000S",
+      "name": "HiSilicon Kirin 9000S",
+      "name_zh": "麒麟 9000S",
+      "vendor": "HiSilicon",
+      "arch": "ARMv8 / Taishan",
+      "process": "7nm-class",
+      "cores": "1× Taishan V120 + 3× Taishan V120 + 4× Cortex-A510",
+      "core_count": 8,
+      "gpu": "Maleoon 910",
+      "compatible_aliases": [
+        "hisilicon,kirin9000s",
+        "kirin9000s"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "flagship"
+    },
+    {
+      "id": "RK3588",
+      "name": "Rockchip RK3588",
+      "name_zh": "瑞芯微 RK3588",
+      "vendor": "Rockchip",
+      "arch": "ARMv8.2",
+      "process": "8nm",
+      "cores": "4× Cortex-A76 + 4× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G610 MP4",
+      "compatible_aliases": [
+        "rockchip,rk3588",
+        "rockchip,rk3588s"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "upper-mid"
+    },
+    {
+      "id": "UMS9621",
+      "name": "Unisoc T765 / T820 (UMS9621)",
+      "name_zh": "紫光展锐 UMS9621",
+      "vendor": "Unisoc",
+      "arch": "ARMv8.2",
+      "process": "6nm",
+      "cores": "2× Cortex-A76 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G57 MC2",
+      "compatible_aliases": [
+        "sprd,ums9621",
+        "unisoc,ums9621"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "midrange"
+    },
+    {
+      "id": "UMS9230",
+      "name": "Unisoc T606 / T612 / T616",
+      "name_zh": "紫光展锐 T606 / T616（UMS9230）",
+      "vendor": "Unisoc",
+      "arch": "ARMv8.2",
+      "process": "12nm",
+      "cores": "2× Cortex-A75 + 6× Cortex-A55",
+      "core_count": 8,
+      "gpu": "Mali-G57 MP1",
+      "compatible_aliases": [
+        "sprd,ums9230",
+        "unisoc,ums9230"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "aes"
+      ],
+      "tier": "entry"
+    },
+    {
+      "id": "XRING O1",
+      "name": "Xiaomi XRING O1",
+      "name_zh": "小米玄戒 O1（XRING O1）",
+      "vendor": "Xiaomi",
+      "arch": "ARMv9.2",
+      "process": "3nm",
+      "cores": "2× Cortex-X925 + 6× Cortex-A725 + 2× Cortex-A520",
+      "core_count": 10,
+      "gpu": "Immortalis-G925 MP16",
+      "compatible_aliases": [
+        "xiaomi,xring-o1",
+        "xring-o1",
+        "xring o1"
+      ],
+      "expected_isa": [
+        "neon",
+        "dotprod",
+        "i8mm",
+        "bf16",
+        "aes",
+        "sha3"
+      ],
+      "tier": "flagship"
     }
   ]
 }

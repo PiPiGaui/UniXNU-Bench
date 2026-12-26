@@ -203,7 +203,7 @@ export function vendorColor(vendor) {
   return VENDOR_PALETTE[vendor] || { bg: "#64748b", fg: "#ffffff", label: vendor || "Other" };
 }
 
-export function renderIndexBarChart(items, metricKey, maxScore) {
+export function renderIndexBarChart(items, metricKey, maxScore, lang = "zh") {
   const top = (items || []).slice(0, 12).filter((it) => typeof it.scores?.[metricKey] === "number");
   if (!top.length) return "";
   const maxVal = Math.max(1, maxScore || top[0]?.scores?.[metricKey] || 1);
@@ -222,11 +222,30 @@ export function renderIndexBarChart(items, metricKey, maxScore) {
       const val = it.scores[metricKey];
       const hPct = Math.max(18, Math.round((val / maxVal) * 100));
       const vc = vendorColor(it.soc?.vendor);
-      const shortName = it.author?.board_repo
+      const repoBoard = it.author?.board_repo
         ? it.author.board_repo.split("/").pop().replace(/^UniXNU-/i, "")
-        : (it.soc?.id && it.soc.id !== "UNKNOWN" ? it.soc.id : (it.device?.name || "Device"));
-      const subChip = it.soc?.id && it.soc.id !== "UNKNOWN" && it.author?.board_repo ? it.soc.id : "";
-      const tip = `${it.device?.name_zh || it.device?.name || shortName} · ${val.toLocaleString("en-US")}`;
+        : "";
+      const detectedBoard =
+        (it.author?.adapted_board && it.author.adapted_board !== "unknown" ? it.author.adapted_board : "") ||
+        (it.device?.board && it.device.board !== "unknown" ? it.device.board : "");
+      const socId = it.soc?.id && it.soc.id !== "UNKNOWN" ? it.soc.id : "";
+      const rawSocName = (lang === "zh" ? it.soc?.name_zh : it.soc?.name) || it.soc?.name || "";
+      const legitSocName = rawSocName.replace(/\s*[（(][^）)]*[）)]\s*$/, "").trim();
+      const hasLegitSoc = Boolean(legitSocName && legitSocName.toUpperCase() !== socId.toUpperCase());
+
+      const shortName =
+        repoBoard ||
+        detectedBoard ||
+        (hasLegitSoc ? legitSocName : "") ||
+        socId ||
+        it.device?.name ||
+        "Device";
+      const subChip = socId && socId.toUpperCase() !== shortName.toUpperCase() ? socId : "";
+      const deviceLabel = (lang === "zh" ? it.device?.name_zh : it.device?.name) || it.device?.name || shortName;
+      const tipParts = [deviceLabel];
+      if (hasLegitSoc && !deviceLabel.includes(legitSocName)) tipParts.push(legitSocName);
+      if (socId && !deviceLabel.toUpperCase().includes(socId.toUpperCase())) tipParts.push(socId);
+      const tip = `${tipParts.join(" · ")} · ${val.toLocaleString("en-US")}`;
       return `
         <button type="button" class="aa-bar-col" data-open-modal="${escapeHtml(it.id)}" title="${escapeHtml(tip)}">
           <div class="aa-bar-track">

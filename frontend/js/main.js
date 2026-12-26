@@ -401,7 +401,7 @@ function renderAaChartContent() {
     : null;
   const maxVal = (data?.max_scores && data.max_scores[metricKey]) || topScore || 1;
   const chartHtml = items.length
-    ? renderIndexBarChart(items, metricKey, maxVal)
+    ? renderIndexBarChart(items, metricKey, maxVal, state.lang)
     : `<div class="aa-chart-empty">${state.lang === "zh" ? "暂无数据" : "No runs yet"}</div>`;
   const kpiLine = items.length
     ? `${state.lang === "zh" ? "最高" : "Top"} <strong class="num">${fmtNum(topScore)}</strong><span class="meta-sep">·</span>${state.lang === "zh" ? "中位" : "Median"} <strong class="num">${fmtNum(median)}</strong><span class="meta-sep">·</span><span class="num">${data?.total || 0}</span> ${state.lang === "zh" ? "条" : "runs"}`

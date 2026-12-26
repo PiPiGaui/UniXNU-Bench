@@ -549,7 +549,7 @@ const.product.cpu.abilist=arm64-v8a
     )
     assert rep_hm.status_code == 200
     assert rep_hm.json()["os"] == "HarmonyOS 5.0.1"
-    assert "KIRIN9020" in rep_hm.json()["soc_id"].upper()
+    assert rep_hm.json()["soc_id"] == "Kirin 9020"
 
     # 5. Linux x86_64 probe verified cleanly
     ps_lin = client.post("/api/v1/probe/session").json()

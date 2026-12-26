@@ -28,8 +28,8 @@ SOC_TOKEN_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 # WebGL / WebGPU renderer string -> real mobile ARM64 SoC inference (zero-install browser detection!)
 GPU_RENDERER_TO_SOC: list[tuple[re.Pattern[str], str, str]] = [
-    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*85", re.I), "X1E-80", "Qualcomm"),
-    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*45", re.I), "X1P-42", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*85", re.I), "X1E-80-100", "Qualcomm"),
+    (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?x1[\-\s]*45", re.I), "X1P-42-100", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?840|baldur\s*native\s*metal|gen80200", re.I), "SM8850", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?830", re.I), "SM8750", "Qualcomm"),
     (re.compile(r"adreno\s*(?:\(tm\)\s*|™\s*)?(?:a)?829", re.I), "SM8845", "Qualcomm"),
