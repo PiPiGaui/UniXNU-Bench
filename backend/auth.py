@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -253,14 +254,38 @@ def get_browser_ua_hash(request: Request) -> str:
     return hashlib.sha256(ua.encode("utf-8")).hexdigest()[:24] if ua else ""
 
 
+def _is_trusted_proxy(ip_str: str) -> bool:
+    if not ip_str or not settings.trusted_proxies:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for entry in settings.trusted_proxies:
+        try:
+            if "/" in entry:
+                if addr in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif addr == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def get_client_ip(request: Request) -> str:
-    xff = (request.headers.get("x-forwarded-for") or "").strip()
-    if xff:
-        return xff.split(",")[0].strip()[:64]
-    xri = (request.headers.get("x-real-ip") or "").strip()
-    if xri:
-        return xri[:64]
-    return (request.client.host if request.client else "")[:64]
+    peer = (request.client.host if request.client else "").strip()
+    if _is_trusted_proxy(peer):
+        xff = (request.headers.get("x-forwarded-for") or "").strip()
+        if xff:
+            # Walk right-to-left skipping trusted proxies to avoid spoofed leftmost entries.
+            for part in reversed([p.strip() for p in xff.split(",") if p.strip()]):
+                if not _is_trusted_proxy(part):
+                    return part[:64]
+        xri = (request.headers.get("x-real-ip") or "").strip()
+        if xri:
+            return xri[:64]
+    return peer[:64]
 
 
 def get_session_user(db: Database, request: Request) -> dict[str, Any] | None:

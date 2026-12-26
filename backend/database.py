@@ -837,27 +837,27 @@ class Database:
                 claimed_device="" if verified_hw else eff_hw["claimed_device"],
             )
         )
-        if not verified_hw and payload.client_version.strip().startswith("native-") and eff_hw["dt_compatible"] and resolution.confidence == "high":
-            verified_hw = True
-            probe_source = "native_client"
+        # Validate ticket presence and measured subtests BEFORE consuming one-time ticket or probe session
+        if not payload.bench_ticket.strip():
+            raise ValueError("Missing benchmark ticket — run /api/v1/bench/start first.")
+        raw_subtests = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
+        if not raw_subtests:
+            raise ValueError("Missing measured subtests — raw subtest telemetry is required.")
 
-        # Mandatory server-side ticket + wall-clock time gate + verifiable compute proof for Web runs (and native runs providing a ticket)
-        run_duration_sec = 0.0
-        is_native_client = payload.client_version.strip().startswith("native-")
-        if not is_native_client or payload.bench_ticket.strip():
-            run_duration_sec = self.verify_and_consume_bench_ticket(
-                ticket=payload.bench_ticket.strip(),
-                github_id=gh_id,
-                mode=payload.mode,
-                proof_hash=payload.proof_hash.strip(),
-                session_hash=session_hash,
-                browser_ua_hash=browser_ua_hash,
-            )
+        # Require server-verified terminal probe for verified_hw; never trust client-claimed "native-*" strings.
+        # Require server-issued ticket + wall-clock time gate + compute proof + heartbeats for every submission.
+        run_duration_sec = self.verify_and_consume_bench_ticket(
+            ticket=payload.bench_ticket.strip(),
+            github_id=gh_id,
+            mode=payload.mode,
+            proof_hash=payload.proof_hash.strip(),
+            session_hash=session_hash,
+            browser_ua_hash=browser_ua_hash,
+        )
         if verified_hw and probe_source == "terminal_probe" and payload.probe_token.strip():
             self.consume_probe_session(payload.probe_token.strip())
 
         # Server-side canonical score recomputation (ignores forged client score fields)
-        raw_subtests = {k: v.model_dump() for k, v in payload.scores.subtests.items()}
         srv_1t, srv_nt, srv_mem, srv_gpu, srv_ex, srv_ex_cpu, srv_ex_gpu, subtests_dict = server_recompute_scores(
             client_cpu_single=payload.scores.cpu_single,
             client_cpu_multi=payload.scores.cpu_multi,
@@ -908,16 +908,12 @@ class Database:
             if exact_repo:
                 chosen_repo_obj = exact_repo
 
-        board_repo = str(chosen_repo_obj["repo"]) if chosen_repo_obj else payload.board_repo.strip()
-        board_repo_url = (
-            str(chosen_repo_obj["url"])
-            if chosen_repo_obj
-            else (f"https://github.com/{board_repo}" if "/" in board_repo else "")
-        )
+        board_repo = str(chosen_repo_obj["repo"]) if chosen_repo_obj else ""
+        board_repo_url = str(chosen_repo_obj["url"]) if chosen_repo_obj else ""
         adapted_board = (
             str(chosen_repo_obj["board"])
             if chosen_repo_obj
-            else (payload.board_name.strip() or (resolution.board_codename if resolution.board_codename != "unknown" else ""))
+            else (resolution.board_codename if resolution.board_codename != "unknown" else "")
         )
 
         with self.connect() as conn:

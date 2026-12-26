@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+_logger = logging.getLogger("uvicorn.error")
+
+
+def _load_session_secret() -> str:
+    configured = os.getenv("SESSION_SECRET", "").strip()
+    if configured:
+        return configured
+    _logger.warning(
+        "SESSION_SECRET is not set; generating an ephemeral secret (sessions reset on restart or across workers)."
+    )
+    return secrets.token_hex(32)
 
 
 @dataclass(frozen=True)
@@ -18,6 +30,11 @@ class Settings:
         os.getenv("UNIXNU_BENCH_DB_PATH", str(ROOT_DIR / "data" / "unixnu_bench.db"))
     )
     admin_token: str = os.getenv("UNIXNU_BENCH_ADMIN_TOKEN", "").strip()
+    trusted_proxies: tuple[str, ...] = tuple(
+        item.strip()
+        for item in os.getenv("UNIXNU_BENCH_TRUSTED_PROXIES", "").split(",")
+        if item.strip()
+    )
     cors_origins: tuple[str, ...] = tuple(
         item.strip()
         for item in os.getenv("UNIXNU_BENCH_CORS_ORIGINS", "*").split(",")
@@ -31,7 +48,7 @@ class Settings:
     github_client_id: str = os.getenv("GITHUB_CLIENT_ID", "").strip()
     github_client_secret: str = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
     github_callback_url: str = os.getenv("GITHUB_CALLBACK_URL", "").strip()
-    session_secret: str = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
+    session_secret: str = _load_session_secret()
     session_cookie_name: str = "uxb_session"
     session_ttl_seconds: int = 30 * 24 * 3600
     bench_version: str = "v2.3"

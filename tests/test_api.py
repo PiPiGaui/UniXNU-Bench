@@ -300,6 +300,27 @@ hw.optional.arm.FEAT_SHA3: 1
     _backdate_ticket(app_main.db, t2, seconds_ago=105)
     for idx in range(6):
         client.post("/api/v1/bench/heartbeat", json={"ticket": t2, "stage": "cpu_multi", "step_key": f"s_{idx}"})
+    # Empty subtests MUST be rejected
+    empty_sub_resp = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "client_version": "web-2.2",
+            "bench_ticket": t2,
+            "proof_hash": compute_challenge_hash(start2["nonce"], start2["challenge_iters"]),
+            "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 4096},
+            "hardware": {"cpu_cores": 8, "ram_mb": 16384, "gpu_name": "Adreno 840", "gpu_backend": "WebGL2"},
+            "scores": {
+                "cpu_single": 1000,
+                "cpu_multi": 95000,
+                "memory": 4000,
+                "gpu": 8000,
+            },
+        },
+    )
+    assert empty_sub_resp.status_code == 400
+
     flagged_resp = client.post(
         "/api/v1/submissions",
         json={
@@ -315,6 +336,12 @@ hw.optional.arm.FEAT_SHA3: 1
                 "cpu_multi": 95000,  # 95x on 8 cores -> physically impossible!
                 "memory": 4000,
                 "gpu": 8000,
+                "subtests": {
+                    "cpu_int_sieve": {"score": 1000, "value": 714.0, "unit": "M/s"},
+                    "cpu_multi_compress": {"score": 95000, "value": 14615.0, "unit": "MB/s (8T)"},
+                    "mem_seq_read": {"score": 4000, "value": 21.6, "unit": "GB/s"},
+                    "gpu_shader_fp32": {"score": 8000, "value": 59.3, "unit": "FPS"},
+                },
             },
         },
     )
@@ -674,3 +701,120 @@ def test_soc_resolver_and_missing_metal_penalty() -> None:
     assert full.overall and no_metal.overall
     assert no_metal.overall < full.overall * 0.6
     assert no_metal.adaptation_checks["metal"] == "missing"
+
+
+def test_native_client_cannot_bypass_ticket_or_hw_attestation(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login_user(client, monkeypatch)
+    r = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "client_version": "native-fake-1.0",
+            "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 16384},
+            "hardware": {
+                "dt_compatible": ["Mac17,11", "lenovo,baldur", "qcom,sm8850"],
+                "cpu_cores": 8,
+                "ram_mb": 16384,
+                "gpu_name": "NativeAdrenoMetal",
+                "gpu_backend": "NativeMetal",
+            },
+            "scores": {
+                "cpu_single": 4999,
+                "cpu_multi": 20000,
+                "memory": 8000,
+                "gpu": 15000,
+            },
+        },
+    )
+    assert r.status_code == 400
+    assert "ticket" in r.json()["detail"].lower()
+
+
+def test_native_client_subtests_recomputed_and_not_auto_verified(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login_user(client, monkeypatch)
+    start = client.post("/api/v1/bench/start", json={"mode": "overall"}).json()
+    ticket = start["ticket"]
+    _backdate_ticket(app_main.db, ticket, seconds_ago=105)
+    for idx in range(6):
+        assert client.post(
+            "/api/v1/bench/heartbeat",
+            json={"ticket": ticket, "stage": "native", "step_key": f"n_{idx}"},
+        ).status_code == 200
+
+    resp = client.post(
+        "/api/v1/submissions",
+        json={
+            "schema_version": "1.0",
+            "mode": "overall",
+            "client_version": "native-apple-1.0",
+            "bench_ticket": ticket,
+            "proof_hash": compute_challenge_hash(start["nonce"], start["challenge_iters"]),
+            "os": {"family": "macOS", "version": "27.3", "page_size_bytes": 16384},
+            "hardware": {
+                "dt_compatible": ["Mac17,11", "lenovo,baldur", "qcom,sm8850"],
+                "cpu_cores": 8,
+                "ram_mb": 16384,
+                "gpu_name": "NativeAdrenoMetal",
+                "gpu_backend": "NativeMetal",
+            },
+            "scores": {
+                "cpu_single": 100,
+                "cpu_multi": 100,
+                "memory": 100,
+                "gpu": 100,
+                "subtests": {
+                    "cpu_fp32_accelerate_1t": {"score": 100, "value": 100.0, "unit": "GFLOPS"},
+                    "cpu_crypto_aes_sha": {"score": 100, "value": 1000.0, "unit": "MB/s"},
+                    "cpu_multi_accelerate": {"score": 100, "value": 500.0, "unit": "GFLOPS"},
+                    "mem_seq_read": {"score": 100, "value": 20.0, "unit": "GB/s"},
+                    "gpu_metal_fp32": {"score": 100, "value": 1000.0, "unit": "GFLOPS (Metal)"},
+                    "gpu_pso_compile": {"score": 100, "value": 19.0, "unit": "ms/PSO"},
+                    "gpu_iosurface_blit": {"score": 100, "value": 20.0, "unit": "GB/s (IOSurface)"},
+                },
+            },
+        },
+    )
+    assert resp.status_code == 201
+    run = resp.json()
+    assert run["verified_hw"] is False
+    assert run["probe_source"] == "browser_unverified"
+    assert run["subtests"]["cpu_fp32_accelerate_1t"]["score"] == 1900
+    assert run["subtests"]["cpu_crypto_aes_sha"]["score"] == 1800
+    assert run["subtests"]["cpu_multi_accelerate"]["score"] == 6500
+    assert run["subtests"]["gpu_metal_fp32"]["score"] == 5200
+    assert run["subtests"]["gpu_pso_compile"]["score"] == 5000
+    assert run["subtests"]["gpu_iosurface_blit"]["score"] == 3200
+    assert run["scores"]["cpu_single"] == 1849
+    assert run["scores"]["cpu_multi"] == 6500
+    assert run["scores"]["gpu"] == 4366
+
+
+def test_trusted_proxy_ip_spoofing_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    from starlette.requests import Request
+
+    def _make_req(peer: str, headers: dict[str, str]) -> Request:
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+            "client": (peer, 12345),
+        }
+        return Request(scope)
+
+    untrusted_cfg = replace(base_settings, trusted_proxies=())
+    monkeypatch.setattr(app_auth, "settings", untrusted_cfg)
+    req_spoof = _make_req("203.0.113.9", {"X-Forwarded-For": "198.51.100.1", "X-Real-IP": "198.51.100.2"})
+    assert app_auth.get_client_ip(req_spoof) == "203.0.113.9"
+
+    trusted_cfg = replace(base_settings, trusted_proxies=("127.0.0.1", "10.0.0.0/8"))
+    monkeypatch.setattr(app_auth, "settings", trusted_cfg)
+    req_proxied = _make_req("127.0.0.1", {"X-Forwarded-For": "198.51.100.77, 198.51.100.88, 10.0.0.5"})
+    assert app_auth.get_client_ip(req_proxied) == "198.51.100.88"
+
+
+def test_admin_token_constant_time_check(client: TestClient) -> None:
+    assert client.get("/api/v1/admin/flagged").status_code == 401
+    assert client.get("/api/v1/admin/flagged", headers={"X-Admin-Token": "wrong"}).status_code == 401
+    assert client.get("/api/v1/admin/flagged", headers={"X-Admin-Token": "test_admin_secret_token"}).status_code == 200

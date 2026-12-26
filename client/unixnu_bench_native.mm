@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/sysctl.h>
+#include <unistd.h>
 
 // ---- Minimal dlopen IOKit bindings (works cleanly across macOS, iPadOS, and iOS) ----
 typedef uint32_t io_object_t;
@@ -196,21 +197,25 @@ static double bench_pointer_chase_ns(size_t size_bytes, double target_sec) {
 }
 
 // ---- 4. Native Metal.framework + IOSurface Benchmark ----
-static NSDictionary *bench_metal_native(void) {
+static NSDictionary *bench_metal_native(NSString *backendOverride) {
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
     if (!dev) {
         return @{@"available": @NO, @"gpu_name": @"", @"gpu_backend": @"None"};
     }
     NSString *gpuName = dev.name ?: @"Metal GPU";
+    NSString *lowName = gpuName.lowercaseString;
     BOOL isLowPowerOrSw = NO;
 #if TARGET_OS_OSX
-    if ([gpuName.lowercaseString containsString:@"software"] || [gpuName.lowercaseString containsString:@"paravirt"]) {
+    if ([lowName containsString:@"software"] || [lowName containsString:@"paravirt"] || [lowName containsString:@"llvmpipe"]) {
         isLowPowerOrSw = YES;
     }
 #endif
-    NSString *backend = isLowPowerOrSw ? @"Software" :
-        ([gpuName.lowercaseString containsString:@"turnip"] || [gpuName.lowercaseString containsString:@"vulkan"]
-         ? @"VulkanCompat" : @"NativeMetal");
+    NSString *backend = backendOverride.length > 0 ? backendOverride : (
+        isLowPowerOrSw ? @"Software" :
+        ([lowName containsString:@"turnip"] || [lowName containsString:@"vulkan"] ||
+         [lowName containsString:@"moltenvk"] || [lowName containsString:@"m2v"]
+         ? @"VulkanCompat" : @"NativeMetal")
+    );
 
     NSString *msl =
         @"#include <metal_stdlib>\n"
@@ -300,12 +305,18 @@ static NSDictionary *bench_metal_native(void) {
         CFRelease(surf);
     }
 
-    int gpuScore = (int)fmax(100.0, fmin(180000.0, gflops * 5.2 + (iosurfaceOk ? iosurfaceGBs * 120.0 : 0.0)));
+    int gpuFp32Score = (int)fmax(80.0, fmin(2000000.0, round(gflops * 5.2)));
+    int gpuScore = gpuFp32Score;
+    if (iosurfaceOk && iosurfaceGBs > 0.0) {
+        int blitScore = (int)fmax(80.0, fmin(2000000.0, round(iosurfaceGBs * 160.0)));
+        gpuScore = (int)round(sqrt((double)gpuFp32Score * (double)blitScore));
+    }
     return @{
         @"available": @YES,
         @"gpu_name": gpuName,
         @"gpu_backend": backend,
         @"score": @(gpuScore),
+        @"fp32_score": @(gpuFp32Score),
         @"gflops": @(round(gflops * 10.0) / 10.0),
         @"pso_ms": @(round(psoMs * 10.0) / 10.0),
         @"iosurface_ok": @(iosurfaceOk),
@@ -323,10 +334,66 @@ static NSDictionary *probe_videotoolbox(void) {
     };
 }
 
+static NSString *compute_challenge_hash(NSString *nonce, int iters) {
+    NSData *nonceData = [nonce dataUsingEncoding:NSUTF8StringEncoding];
+    uint8_t digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(nonceData.bytes, (CC_LONG)nonceData.length, digest);
+    uint8_t buf[CC_SHA256_DIGEST_LENGTH + 32];
+    for (int i = 1; i <= iters; i++) {
+        memcpy(buf, digest, CC_SHA256_DIGEST_LENGTH);
+        int slen = snprintf((char *)(buf + CC_SHA256_DIGEST_LENGTH), 32, ":%d", i);
+        CC_SHA256(buf, (CC_LONG)(CC_SHA256_DIGEST_LENGTH + slen), digest);
+    }
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return hex;
+}
+
+static NSDictionary *post_json_sync(NSString *baseUrl, NSString *relPath, NSString *githubToken, NSDictionary *body, NSInteger *outStatus) {
+    NSString *endpoint = [baseUrl hasSuffix:@"/"]
+        ? [baseUrl stringByAppendingString:relPath]
+        : [NSString stringWithFormat:@"%@/%@", baseUrl, relPath];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:endpoint]];
+    req.HTTPMethod = @"POST";
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    if (githubToken.length > 0) {
+        [req setValue:[NSString stringWithFormat:@"Bearer %@", githubToken] forHTTPHeaderField:@"Authorization"];
+    }
+    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    __block NSDictionary *parsed = nil;
+    __block NSInteger statusCode = 0;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
+        if (resp) statusCode = ((NSHTTPURLResponse *)resp).statusCode;
+        if (!error && data.length > 0) {
+            id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([obj isKindOfClass:[NSDictionary class]]) parsed = obj;
+        }
+        if (error) fprintf(stderr, "HTTP error on %s: %s\n", relPath.UTF8String, error.localizedDescription.UTF8String);
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+    if (outStatus) *outStatus = statusCode;
+    return parsed;
+}
+
+static void send_heartbeat(NSString *uploadUrl, NSString *githubToken, NSString *ticket, NSString *stage, NSString *stepKey) {
+    if (!uploadUrl || ticket.length == 0) return;
+    post_json_sync(uploadUrl, @"api/v1/bench/heartbeat", githubToken, @{
+        @"ticket": ticket,
+        @"stage": stage,
+        @"step_key": stepKey,
+    }, NULL);
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSString *uploadUrl = nil;
         NSString *githubToken = nil;
+        NSString *probeToken = nil;
+        NSString *gpuBackendOverride = nil;
         const char *envTok = getenv("GITHUB_TOKEN");
         if (envTok && envTok[0]) githubToken = [NSString stringWithUTF8String:envTok];
         for (int i = 1; i < argc; i++) {
@@ -334,7 +401,31 @@ int main(int argc, const char *argv[]) {
                 uploadUrl = [NSString stringWithUTF8String:argv[++i]];
             } else if (strcmp(argv[i], "--github-token") == 0 && i + 1 < argc) {
                 githubToken = [NSString stringWithUTF8String:argv[++i]];
+            } else if (strcmp(argv[i], "--probe-token") == 0 && i + 1 < argc) {
+                probeToken = [NSString stringWithUTF8String:argv[++i]];
+            } else if (strcmp(argv[i], "--gpu-backend") == 0 && i + 1 < argc) {
+                gpuBackendOverride = [NSString stringWithUTF8String:argv[++i]];
             }
+        }
+
+        NSString *benchTicket = @"";
+        NSString *benchNonce = @"";
+        int challengeIters = 0;
+        double minDurationSec = 0.0;
+        double runStartSec = now_sec();
+        if (uploadUrl) {
+            NSInteger st = 0;
+            NSDictionary *startResp = post_json_sync(uploadUrl, @"api/v1/bench/start", githubToken, @{@"mode": @"overall"}, &st);
+            if (!startResp || st < 200 || st >= 300 || ![startResp[@"ticket"] isKindOfClass:[NSString class]]) {
+                fprintf(stderr, "Failed to start benchmark session (HTTP %ld): %s\n", (long)st,
+                        startResp ? [[NSString stringWithFormat:@"%@", startResp] UTF8String] : "no response");
+                return 1;
+            }
+            benchTicket = startResp[@"ticket"];
+            benchNonce = startResp[@"nonce"] ?: @"";
+            challengeIters = [startResp[@"challenge_iters"] intValue];
+            minDurationSec = [startResp[@"min_duration_sec"] doubleValue];
+            runStartSec = now_sec();
         }
 
         fprintf(stderr, "[UniXNU-Bench Native] Probing IODeviceTree & Apple frameworks...\n");
@@ -352,42 +443,59 @@ int main(int argc, const char *argv[]) {
 
         fprintf(stderr, "[1/5] Accelerate CPU Single-Core (SGEMM)...\n");
         double singleGF = bench_accelerate_sgemm(1, 1.5);
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"cpu_single", @"cpu_fp32_accelerate_1t");
         fprintf(stderr, "[2/5] CommonCrypto AES-256 + SHA-256...\n");
         double cryptoMBs = bench_commoncrypto_mbps(1.3);
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"cpu_single", @"cpu_crypto_aes_sha");
         fprintf(stderr, "[3/5] Accelerate CPU Multi-Core (%llu threads)...\n", (unsigned long long)cores);
         double multiGF = bench_accelerate_sgemm((int)cores, 1.8);
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"cpu_multi", @"cpu_multi_accelerate");
         fprintf(stderr, "[4/5] Memory Bandwidth & 4-Tier Cache Staircase...\n");
         double memGBs = bench_mem_bw_gbs(1.3);
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"memory", @"mem_seq_read");
         double l1ns = bench_pointer_chase_ns(32 * 1024, 0.35);
         double l2ns = bench_pointer_chase_ns(512 * 1024, 0.35);
         double l3ns = bench_pointer_chase_ns(4 * 1024 * 1024, 0.35);
         double dramNs = bench_pointer_chase_ns(32 * 1024 * 1024, 0.55);
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"memory", @"mem_cache_staircase");
         fprintf(stderr, "[5/5] Native Metal.framework + IOSurface + VideoToolbox...\n");
-        NSDictionary *metal = bench_metal_native();
+        NSDictionary *metal = bench_metal_native(gpuBackendOverride);
         NSDictionary *codecs = probe_videotoolbox();
+        send_heartbeat(uploadUrl, githubToken, benchTicket, @"gpu", @"gpu_metal_fp32");
 
-        int cpuSingle = (int)fmax(100.0, fmin(50000.0, singleGF * 19.0));
-        int cpuMulti = (int)fmax(100.0, fmin(200000.0, multiGF * 13.0));
-        int memScore = (int)fmax(100.0, fmin(100000.0, memGBs * 125.0));
+        int cpuSingle = (int)fmax(80.0, fmin(500000.0, round(singleGF * 19.0)));
+        int cpuMulti = (int)fmax(80.0, fmin(2000000.0, round(multiGF * 13.0)));
+        int memScore = (int)fmax(80.0, fmin(500000.0, round(memGBs * 185.0)));
         id gpuScore = [metal[@"available"] boolValue] ? metal[@"score"] : [NSNull null];
 
         NSMutableDictionary *subtests = [@{
             @"cpu_fp32_accelerate_1t": @{@"score": @(cpuSingle), @"value": @(round(singleGF * 10.0) / 10.0), @"unit": @"GFLOPS"},
-            @"cpu_crypto_aes_sha": @{@"score": @((int)fmax(80.0, cryptoMBs * 1.4)), @"value": @(round(cryptoMBs)), @"unit": @"MB/s"},
+            @"cpu_crypto_aes_sha": @{@"score": @((int)fmax(80.0, round(cryptoMBs * 1.8))), @"value": @(round(cryptoMBs)), @"unit": @"MB/s"},
             @"cpu_multi_accelerate": @{@"score": @(cpuMulti), @"value": @(round(multiGF * 10.0) / 10.0), @"unit": @"GFLOPS"},
             @"mem_seq_read": @{@"score": @(memScore), @"value": @(round(memGBs * 10.0) / 10.0), @"unit": @"GB/s"},
-            @"mem_cache_staircase": @{@"score": @((int)fmax(80.0, 420000.0 / fmax(dramNs, 12.0))), @"value": @(round(dramNs * 10.0) / 10.0), @"unit": @"ns (DRAM)"},
+            @"mem_cache_staircase": @{@"score": @((int)fmax(80.0, round(420000.0 / fmax(dramNs, 5.0)))), @"value": @(round(dramNs * 10.0) / 10.0), @"unit": @"ns (DRAM)"},
         } mutableCopy];
 
         if ([metal[@"available"] boolValue]) {
-            subtests[@"gpu_metal_fp32"] = @{@"score": metal[@"score"], @"value": metal[@"gflops"], @"unit": @"GFLOPS (Metal)"};
-            subtests[@"gpu_pso_compile"] = @{@"score": @((int)fmax(100.0, 95000.0 / fmax([metal[@"pso_ms"] doubleValue], 2.0))), @"value": metal[@"pso_ms"], @"unit": @"ms/PSO"};
+            subtests[@"gpu_metal_fp32"] = @{@"score": metal[@"fp32_score"], @"value": metal[@"gflops"], @"unit": @"GFLOPS (Metal)"};
+            subtests[@"gpu_pso_compile"] = @{@"score": @((int)fmax(80.0, round(95000.0 / fmax([metal[@"pso_ms"] doubleValue], 1.0)))), @"value": metal[@"pso_ms"], @"unit": @"ms/PSO"};
             if ([metal[@"iosurface_ok"] boolValue]) {
-                subtests[@"gpu_iosurface_blit"] = @{@"score": @((int)fmax(100.0, [metal[@"iosurface_gbs"] doubleValue] * 160.0)), @"value": metal[@"iosurface_gbs"], @"unit": @"GB/s (IOSurface)"};
+                subtests[@"gpu_iosurface_blit"] = @{@"score": @((int)fmax(80.0, round([metal[@"iosurface_gbs"] doubleValue] * 160.0))), @"value": metal[@"iosurface_gbs"], @"unit": @"GB/s (IOSurface)"};
             }
         }
 
-        NSDictionary *payload = @{
+        NSString *proofHash = @"";
+        if (uploadUrl) {
+            proofHash = compute_challenge_hash(benchNonce, challengeIters);
+            double elapsed = now_sec() - runStartSec;
+            if (minDurationSec > 0.0 && elapsed < minDurationSec) {
+                unsigned int waitSec = (unsigned int)ceil(minDurationSec - elapsed + 1.0);
+                fprintf(stderr, "[UniXNU-Bench Native] Waiting %us to satisfy server wall-clock gate...\n", waitSec);
+                sleep(waitSec);
+            }
+        }
+
+        NSMutableDictionary *payload = [@{
             @"schema_version": @"1.0",
             @"mode": @"overall",
             @"client_version": @"native-apple-1.0",
@@ -428,7 +536,14 @@ int main(int argc, const char *argv[]) {
                 @"gpu": gpuScore,
                 @"subtests": subtests,
             },
-        };
+        } mutableCopy];
+        if (benchTicket.length > 0) {
+            payload[@"bench_ticket"] = benchTicket;
+            payload[@"proof_hash"] = proofHash;
+        }
+        if (probeToken.length > 0) {
+            payload[@"probe_token"] = probeToken;
+        }
 
         NSData *jsonData = [NSJSONSerialization dataWithJSONObject:payload options:NSJSONWritingPrettyPrinted error:nil];
         if (!uploadUrl) {
@@ -437,33 +552,14 @@ int main(int argc, const char *argv[]) {
             return 0;
         }
 
-        NSString *endpoint = [uploadUrl hasSuffix:@"/"]
-            ? [uploadUrl stringByAppendingString:@"api/v1/submissions"]
-            : [uploadUrl stringByAppendingString:@"/api/v1/submissions"];
-        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:endpoint]];
-        req.HTTPMethod = @"POST";
-        [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-        if (githubToken.length > 0) {
-            [req setValue:[NSString stringWithFormat:@"Bearer %@", githubToken] forHTTPHeaderField:@"Authorization"];
+        NSInteger statusCode = 0;
+        NSDictionary *uploadResp = post_json_sync(uploadUrl, @"api/v1/submissions", githubToken, payload, &statusCode);
+        fprintf(stderr, "Uploaded (HTTP %ld):\n", (long)statusCode);
+        if (uploadResp) {
+            NSData *respData = [NSJSONSerialization dataWithJSONObject:uploadResp options:NSJSONWritingPrettyPrinted error:nil];
+            fwrite(respData.bytes, 1, respData.length, stdout);
+            putchar('\n');
         }
-        req.HTTPBody = jsonData;
-
-        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-        __block int exitCode = 0;
-        [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *error) {
-            if (error) {
-                fprintf(stderr, "Upload failed: %s\n", error.localizedDescription.UTF8String);
-                exitCode = 1;
-            } else {
-                NSHTTPURLResponse *http = (NSHTTPURLResponse *)resp;
-                fprintf(stderr, "Uploaded (HTTP %ld):\n", (long)http.statusCode);
-                if (data) fwrite(data.bytes, 1, data.length, stdout);
-                putchar('\n');
-                exitCode = (http.statusCode >= 200 && http.statusCode < 300) ? 0 : 1;
-            }
-            dispatch_semaphore_signal(sem);
-        }] resume];
-        dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
-        return exitCode;
+        return (statusCode >= 200 && statusCode < 300) ? 0 : 1;
     }
 }

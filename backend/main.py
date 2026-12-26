@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -61,7 +62,7 @@ def _enforce_rate_limit(bucket: str, actor_key: str, *, record: bool = True) -> 
 def _require_admin(x_admin_token: str | None) -> None:
     if not settings.admin_token:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin API is disabled (set UNIXNU_BENCH_ADMIN_TOKEN)")
-    if x_admin_token != settings.admin_token:
+    if not x_admin_token or not hmac.compare_digest(x_admin_token, settings.admin_token):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin token")
 
 
@@ -473,6 +474,7 @@ async def api_get_probe_session(token: str, request: Request, response: Response
 
 @app.post("/api/v1/probe/session/{token}/report", tags=["probe"])
 async def api_report_probe_session(token: str, request: Request) -> dict[str, Any]:
+    _enforce_rate_limit("probe_report_ip", auth.get_client_ip(request))
     existing = db.get_probe_session(token)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Probe session not found or expired")
