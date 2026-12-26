@@ -351,6 +351,25 @@ collect_report() {{
     system_profiler SPDisplaysDataType 2>/dev/null | head -n 45 || true
   fi
 
+  echo "===SHADER_TRANSLATION==="
+  for fw in OpenGL OpenCL CoreImage MetalPerformanceShaders VideoToolbox QuartzCore; do
+    if [ -e "/System/Library/Frameworks/${{fw}}.framework" ]; then
+      printf '%s=present\n' "$fw"
+    else
+      printf '%s=missing\n' "$fw"
+    fi
+  done
+  if command -v xcrun >/dev/null 2>&1 && xcrun -f metal >/dev/null 2>&1; then
+    echo "metal_compiler=present"
+  else
+    echo "metal_compiler=missing"
+  fi
+  if [ -e /usr/local/lib/libMoltenVK.dylib ] || [ -e /opt/homebrew/lib/libMoltenVK.dylib ]; then
+    echo "moltenvk=present"
+  else
+    echo "moltenvk=missing"
+  fi
+
   echo "===IOREG_CPU==="
   if command -v ioreg >/dev/null 2>&1; then
     ioreg -r -c ArmCpu -d 1 -l -w 0 2>/dev/null || true

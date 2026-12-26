@@ -73,6 +73,76 @@ function withTimeout(promise, ms, label) {
   ]);
 }
 
+function probeWebGL1LegacyCheck() {
+  // 26. WebGL 1.0 (GLSL ES 1.00) legacy shader translation -> Metal
+  let canvas = null;
+  let gl = null;
+  try {
+    canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    gl = canvas.getContext("webgl", { antialias: false, preserveDrawingBuffer: false });
+    if (!gl) {
+      return makeCheck("glsl_es1_legacy", "translate", "WebGL1 GLSL ES 1.00 转译", "GLSL ES 1.00 (WebGL1)", "unsupported", "WebGL1 unavailable");
+    }
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+    `);
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      void main() { gl_FragColor = texture2D(uTex, vUv); }
+    `);
+    gl.compileShader(fs);
+    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS) || !gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+      return makeCheck("glsl_es1_legacy", "translate", "WebGL1 GLSL ES 1.00 转译", "GLSL ES 1.00 (WebGL1)", "fail", "ES1 compile failed");
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      return makeCheck("glsl_es1_legacy", "translate", "WebGL1 GLSL ES 1.00 转译", "GLSL ES 1.00 (WebGL1)", "fail", "ES1 link failed");
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([42, 180, 220, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.viewport(0, 0, 16, 16);
+    gl.useProgram(prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const p = new Uint8Array(4);
+    gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    gl.deleteBuffer(buf);
+    gl.deleteTexture(tex);
+    gl.deleteProgram(prog);
+    const ok = Math.abs(p[0] - 42) <= 4 && Math.abs(p[1] - 180) <= 4 && Math.abs(p[2] - 220) <= 4;
+    return makeCheck("glsl_es1_legacy", "translate", "WebGL1 GLSL ES 1.00 转译", "GLSL ES 1.00 (WebGL1)", ok ? "pass" : "fail", ok ? "ES1 tex2D OK" : `got ${p[0]},${p[1]},${p[2]}`);
+  } catch (e) {
+    return makeCheck("glsl_es1_legacy", "translate", "WebGL1 GLSL ES 1.00 转译", "GLSL ES 1.00 (WebGL1)", "fail", e?.message || "ES1 error");
+  } finally {
+    try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
+  }
+}
+
 function probeWebGLChecks() {
   const checks = [];
   let renderer = "";
@@ -779,6 +849,415 @@ function probeWebGLChecks() {
     const maxAniso = anisoExt ? Number(gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 0) : 0;
     checks.push(makeCheck("tex_aniso", "texture", "各向异性过滤", "Anisotropic Filtering", maxAniso >= 4 ? "pass" : (anisoExt ? "compat" : "unsupported"), maxAniso ? `${maxAniso}×` : "Unavailable"));
 
+    // ---- Shader Translation Stress Probes (GLSL ES 3.00 -> ANGLE/MSL/AIR edge cases) ----
+
+    // 23. Non-square matrix & transpose + std140 UBO layout
+    const matFbo = makeRgba8Fbo(8, 8);
+    const matUbo = gl.createBuffer();
+    try {
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        layout(std140) uniform MatBlk {
+          mat2x3 uM;
+          vec4 uV;
+        };
+        out vec4 fragColor;
+        void main() {
+          mat3x2 mt = transpose(uM);
+          vec2 r = mt * uV.xyz;
+          // col0=(0.1,0.2,0.3), col1=(0.4,0.0,0.2) dotted with (1,1,1) => (0.6, 0.6)
+          vec3 m2 = uM * vec2(0.5, 1.0); // (0.45, 0.10, 0.35)
+          fragColor = vec4(r.x, r.y, m2.x, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_non_square_mat", "translate", "非方阵 mat2x3 与 transpose", "mat2x3 & transpose", "fail", error));
+      } else {
+        const blk = gl.getUniformBlockIndex(program, "MatBlk");
+        gl.uniformBlockBinding(program, blk, 1);
+        // std140: mat2x3 occupies two vec4 columns (8 floats = 32 B), then vec4 (4 floats)
+        gl.bindBuffer(gl.UNIFORM_BUFFER, matUbo);
+        gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array([
+          0.1, 0.2, 0.3, 0.0,
+          0.4, 0.0, 0.2, 0.0,
+          1.0, 1.0, 1.0, 0.0,
+        ]), gl.STATIC_DRAW);
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, matUbo);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, matFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 153) <= 6 && Math.abs(p[1] - 153) <= 6 && Math.abs(p[2] - 115) <= 6;
+        checks.push(makeCheck("glsl_non_square_mat", "translate", "非方阵 mat2x3 与 transpose", "mat2x3 & transpose", ok ? "pass" : "fail", ok ? "std140 mat OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } finally {
+      gl.deleteBuffer(matUbo);
+      matFbo.destroy();
+    }
+
+    // 24. Flat integer varying propagation (VS -> FS [[flat]])
+    const flatFbo = makeRgba8Fbo(8, 8);
+    try {
+      const { program, error } = compileProgram(gl, `#version 300 es
+        layout(location=0) in vec2 aPos;
+        flat out ivec2 vI;
+        flat out uint vU;
+        void main() {
+          vI = ivec2(73, 149);
+          vU = 211u;
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }`, `#version 300 es
+        precision highp float;
+        precision highp int;
+        flat in ivec2 vI;
+        flat in uint vU;
+        out vec4 fragColor;
+        void main() {
+          fragColor = vec4(float(vI.x)/255.0, float(vI.y)/255.0, float(vU)/255.0, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_flat_int_varying", "translate", "flat 整数 Varying 传递", "flat Int Varyings", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, flatFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 73) <= 2 && Math.abs(p[1] - 149) <= 2 && Math.abs(p[2] - 211) <= 2;
+        checks.push(makeCheck("glsl_flat_int_varying", "translate", "flat 整数 Varying 传递", "flat Int Varyings", ok ? "pass" : "fail", ok ? "73/149/211 OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } finally {
+      flatFbo.destroy();
+    }
+
+    // 25. Nested struct + array varying flattening (VS -> FS stage-in struct)
+    const svFbo = makeRgba8Fbo(8, 8);
+    try {
+      const { program, error } = compileProgram(gl, `#version 300 es
+        layout(location=0) in vec2 aPos;
+        struct Inner { float w[2]; };
+        out VOut { vec2 c; Inner inn; } vOut;
+        void main() {
+          vOut.c = vec2(0.25, 0.75);
+          vOut.inn.w[0] = 0.2;
+          vOut.inn.w[1] = 0.4;
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }`, `#version 300 es
+        precision highp float;
+        struct Inner { float w[2]; };
+        in VOut { vec2 c; Inner inn; } vIn;
+        out vec4 fragColor;
+        void main() {
+          fragColor = vec4(vIn.c.x, vIn.c.y, vIn.inn.w[0] + vIn.inn.w[1], 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_struct_array_varying", "translate", "嵌套 Struct/数组 Varying 拍平", "Nested Struct Varying", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, svFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 64) <= 6 && Math.abs(p[1] - 191) <= 6 && Math.abs(p[2] - 153) <= 6;
+        checks.push(makeCheck("glsl_struct_array_varying", "translate", "嵌套 Struct/数组 Varying 拍平", "Nested Struct Varying", ok ? "pass" : "fail", ok ? "Block flatten OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } finally {
+      svFbo.destroy();
+    }
+
+    // 26. Dynamic switch with fall-through + discard_fragment()
+    const swFbo = makeRgba8Fbo(16, 4);
+    try {
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        precision highp int;
+        out vec4 fragColor;
+        void main() {
+          int sel = int(floor(gl_FragCoord.x / 4.0));
+          float acc = 0.0;
+          switch (sel) {
+            case 0:
+              acc += 0.2;
+              // intentional fall-through
+            case 1:
+              acc += 0.4;
+              break;
+            case 2:
+              discard;
+            default:
+              acc = 0.9;
+              break;
+          }
+          fragColor = vec4(acc, 0.5, 1.0, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_switch_fallthrough", "translate", "switch 穿透与 discard 控制流", "switch Fall-through & discard", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, swFbo.fb);
+        gl.viewport(0, 0, 16, 4);
+        gl.clearColor(0.0, 0.0, 0.0, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(program);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const px = new Uint8Array(16 * 4);
+        gl.readPixels(0, 2, 16, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.deleteProgram(program);
+        const c0 = px[2 * 4], c1 = px[6 * 4], c2 = px[10 * 4], c3 = px[14 * 4];
+        const ok = Math.abs(c0 - 153) <= 8 && Math.abs(c1 - 102) <= 8 && c2 <= 6 && Math.abs(c3 - 230) <= 8;
+        checks.push(makeCheck("glsl_switch_fallthrough", "translate", "switch 穿透与 discard 控制流", "switch Fall-through & discard", ok ? "pass" : "fail", ok ? "4 cases OK" : `got ${c0}/${c1}/${c2}/${c3}`));
+      }
+    } finally {
+      swFbo.destroy();
+    }
+
+    // 27. Dynamic loop (uniform bound) + continue/break + overloaded helper functions
+    const lpFbo = makeRgba8Fbo(8, 8);
+    try {
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        uniform int uN;
+        out vec4 fragColor;
+        float helper(float x) { return x * 0.1; }
+        vec2 helper(vec2 v) { return v * 0.25; }
+        void main() {
+          float s = 0.0;
+          for (int i = 0; i < 32; i++) {
+            if (i >= uN) break;
+            if (i == 2) continue;
+            s += helper(1.0);
+          }
+          // uN=6, skip i=2 => 5 * 0.1 = 0.5
+          vec2 ov = helper(vec2(1.0, 2.0)); // (0.25, 0.5)
+          fragColor = vec4(s, ov.x, ov.y, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_dynamic_loop_break", "translate", "动态循环 break/continue 与重载", "Dynamic Loop & Overload", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, lpFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.uniform1i(gl.getUniformLocation(program, "uN"), 6);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 128) <= 6 && Math.abs(p[1] - 64) <= 6 && Math.abs(p[2] - 128) <= 6;
+        checks.push(makeCheck("glsl_dynamic_loop_break", "translate", "动态循环 break/continue 与重载", "Dynamic Loop & Overload", ok ? "pass" : "fail", ok ? "Loop/overload OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } finally {
+      lpFbo.destroy();
+    }
+
+    // 28. Integer texture (RGBA8UI / usampler2D) + texelFetch
+    const uiFbo = makeRgba8Fbo(8, 8);
+    const uiTex = gl.createTexture();
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, uiTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8UI, 2, 2, 0, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, new Uint8Array([
+        10, 20, 30, 255,   13, 200, 7, 255,
+        40, 50, 60, 255,   70, 80, 90, 255,
+      ]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        precision highp usampler2D;
+        uniform usampler2D uTex;
+        out vec4 fragColor;
+        void main() {
+          uvec4 v = texelFetch(uTex, ivec2(1, 0), 0);
+          fragColor = vec4(float(v.r)/255.0, float(v.g)/255.0, float(v.b)/255.0, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_int_sampler", "translate", "整数纹理 usampler2D + texelFetch", "usampler2D & texelFetch", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, uiFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, uiTex);
+        gl.uniform1i(gl.getUniformLocation(program, "uTex"), 0);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 13) <= 2 && Math.abs(p[1] - 200) <= 2 && Math.abs(p[2] - 7) <= 2;
+        checks.push(makeCheck("glsl_int_sampler", "translate", "整数纹理 usampler2D + texelFetch", "usampler2D & texelFetch", ok ? "pass" : "fail", ok ? "13/200/7 OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } catch (e) {
+      checks.push(makeCheck("glsl_int_sampler", "translate", "整数纹理 usampler2D + texelFetch", "usampler2D & texelFetch", "fail", e?.message || "UI tex error"));
+    } finally {
+      gl.deleteTexture(uiTex);
+      uiFbo.destroy();
+    }
+
+    // 29. sampler2DArray + sampler3D binding & sampling
+    const a3Fbo = makeRgba8Fbo(8, 8);
+    const arrTex = gl.createTexture();
+    const volTex = gl.createTexture();
+    try {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, arrTex);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([
+        255, 0, 0, 255,  0, 220, 180, 255,
+      ]));
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+      gl.bindTexture(gl.TEXTURE_3D, volTex);
+      const volData = new Uint8Array(2 * 2 * 2 * 4);
+      volData.fill(0);
+      // (1,1,1) => index 7
+      volData[7 * 4] = 190;
+      volData[7 * 4 + 3] = 255;
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 2, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, volData);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        precision highp sampler2DArray;
+        precision highp sampler3D;
+        uniform sampler2DArray uArr;
+        uniform sampler3D uVol;
+        out vec4 fragColor;
+        void main() {
+          vec4 l1 = texelFetch(uArr, ivec3(0, 0, 1), 0);
+          vec4 v1 = texelFetch(uVol, ivec3(1, 1, 1), 0);
+          fragColor = vec4(v1.r, l1.g, l1.b, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_array_texture_2d", "translate", "2DArray 与 3D 纹理采样", "sampler2DArray & 3D", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a3Fbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, arrTex);
+        gl.uniform1i(gl.getUniformLocation(program, "uArr"), 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_3D, volTex);
+        gl.uniform1i(gl.getUniformLocation(program, "uVol"), 1);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 190) <= 6 && Math.abs(p[1] - 220) <= 6 && Math.abs(p[2] - 180) <= 6;
+        checks.push(makeCheck("glsl_array_texture_2d", "translate", "2DArray 与 3D 纹理采样", "sampler2DArray & 3D", ok ? "pass" : "fail", ok ? "Array+3D OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } catch (e) {
+      checks.push(makeCheck("glsl_array_texture_2d", "translate", "2DArray 与 3D 纹理采样", "sampler2DArray & 3D", "fail", e?.message || "3D tex error"));
+    } finally {
+      gl.deleteTexture(arrTex);
+      gl.deleteTexture(volTex);
+      a3Fbo.destroy();
+    }
+
+    // 30. packHalf2x16 / unpackHalf2x16 / floatBitsToUint (MSL half2 & as_type ABI)
+    const pkFbo = makeRgba8Fbo(8, 8);
+    try {
+      const { program, error } = compileProgram(gl, basicVS, `#version 300 es
+        precision highp float;
+        precision highp int;
+        out vec4 fragColor;
+        void main() {
+          uint h = packHalf2x16(vec2(0.25, 0.75));
+          vec2 u = unpackHalf2x16(h);
+          uint bits = floatBitsToUint(1.0); // 0x3f800000
+          float bChk = (bits == 0x3f800000u) ? 1.0 : 0.0;
+          fragColor = vec4(u.x, u.y, bChk, 1.0);
+        }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_float_pack_bits", "translate", "Half2 打包与 floatBits 位转", "packHalf2x16 & Bitcast", "fail", error));
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pkFbo.fb);
+        gl.viewport(0, 0, 8, 8);
+        gl.useProgram(program);
+        gl.bindVertexArray(quad.vao);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const p = new Uint8Array(4);
+        gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = Math.abs(p[0] - 64) <= 6 && Math.abs(p[1] - 191) <= 6 && p[2] >= 250;
+        checks.push(makeCheck("glsl_float_pack_bits", "translate", "Half2 打包与 floatBits 位转", "packHalf2x16 & Bitcast", ok ? "pass" : "fail", ok ? "0x3F800000 OK" : `got ${p[0]},${p[1]},${p[2]}`));
+      }
+    } finally {
+      pkFbo.destroy();
+    }
+
+    // 31. Indexed drawElements + Depth Z-occlusion (GL [-1,1] -> Metal [0,1] clip-Z fix)
+    const dpFbo = makeRgba8Fbo(16, 16);
+    const dpRb = gl.createRenderbuffer();
+    const dpVao = gl.createVertexArray();
+    const dpVbo = gl.createBuffer();
+    const dpIbo = gl.createBuffer();
+    try {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, dpRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, 16, 16);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dpFbo.fb);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dpRb);
+      const { program, error } = compileProgram(gl, `#version 300 es
+        layout(location=0) in vec3 aPos;
+        void main() { gl_Position = vec4(aPos, 1.0); }`, `#version 300 es
+        precision highp float;
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main() { fragColor = uColor; }`);
+      if (!program) {
+        checks.push(makeCheck("glsl_draw_elements_depth", "translate", "索引绘制与深度 Z 映射 (GL→MTL)", "drawElements & Clip-Z", "fail", error));
+      } else {
+        gl.bindVertexArray(dpVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, dpVbo);
+        // Two overlapping quads: near (z=-0.5 in GL NDC) drawn FIRST, far (z=+0.5) drawn SECOND
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+          -1, -1, -0.5,  1, -1, -0.5,  -1, 1, -0.5,  1, 1, -0.5,
+          -1, -1,  0.5,  1, -1,  0.5,  -1, 1,  0.5,  1, 1,  0.5,
+        ]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dpIbo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]), gl.STATIC_DRAW);
+
+        gl.viewport(0, 0, 16, 16);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LESS);
+        gl.clearDepth(1.0);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(program);
+        const uColor = gl.getUniformLocation(program, "uColor");
+        gl.uniform4f(uColor, 0.0, 0.3, 1.0, 1.0); // near = blue
+        gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+        gl.uniform4f(uColor, 1.0, 0.0, 0.0, 1.0); // far = red (must be occluded!)
+        gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 12);
+        gl.disable(gl.DEPTH_TEST);
+        const p = new Uint8Array(4);
+        gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.deleteProgram(program);
+        const ok = p[2] > 240 && p[0] < 10;
+        checks.push(makeCheck("glsl_draw_elements_depth", "translate", "索引绘制与深度 Z 映射 (GL→MTL)", "drawElements & Clip-Z", ok ? "pass" : "fail", ok ? "Near occludes far" : `Z inverted R=${p[0]} B=${p[2]}`));
+      }
+    } finally {
+      gl.disable(gl.DEPTH_TEST);
+      gl.deleteBuffer(dpIbo);
+      gl.deleteBuffer(dpVbo);
+      gl.deleteVertexArray(dpVao);
+      gl.deleteRenderbuffer(dpRb);
+      dpFbo.destroy();
+    }
+
     return { checks, renderer, vendor, extCount: exts.length };
   } finally {
     if (quad && gl) {
@@ -882,6 +1361,66 @@ async function probeWebGPUChecks() {
       matched.length >= 3 ? "pass" : (matched.length ? "compat" : "unsupported"),
       matched.length ? matched.join(", ") : `${gpuFeatures.length} features`
     ));
+
+    // WGSL -> MSL advanced translation: workgroup shared memory + barrier + atomicAdd + uniform struct
+    try {
+      const advShader = device.createShaderModule({
+        code: `
+          struct Cfg { factor: u32, bias: u32 };
+          @group(0) @binding(0) var<uniform> cfg: Cfg;
+          @group(0) @binding(1) var<storage, read_write> acc: atomic<u32>;
+          var<workgroup> sharedBuf: array<u32, 16>;
+          @compute @workgroup_size(16)
+          fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+            sharedBuf[lid.x] = (lid.x + 1u) * cfg.factor + cfg.bias;
+            workgroupBarrier();
+            if (lid.x < 16u) {
+              atomicAdd(&acc, sharedBuf[15u - lid.x]);
+            }
+          }
+        `,
+      });
+      const cfgBuf = device.createBuffer({ size: 8, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const accBuf = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      const accRead = device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(cfgBuf, 0, new Uint32Array([2, 3])); // sum_{i=1..16}(2i+3) = 2*136 + 48 = 320
+      device.queue.writeBuffer(accBuf, 0, new Uint32Array([0]));
+      const advPipe = await withTimeout(device.createComputePipelineAsync({
+        layout: "auto",
+        compute: { module: advShader, entryPoint: "main" },
+      }), 2500, "advComputePipeline");
+      const advBg = device.createBindGroup({
+        layout: advPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: cfgBuf } },
+          { binding: 1, resource: { buffer: accBuf } },
+        ],
+      });
+      const advEnc = device.createCommandEncoder();
+      const advPass = advEnc.beginComputePass();
+      advPass.setPipeline(advPipe);
+      advPass.setBindGroup(0, advBg);
+      advPass.dispatchWorkgroups(1);
+      advPass.end();
+      advEnc.copyBufferToBuffer(accBuf, 0, accRead, 0, 4);
+      device.queue.submit([advEnc.finish()]);
+      await withTimeout(accRead.mapAsync(GPUMapMode.READ), 2500, "advMapAsync");
+      const sumVal = new Uint32Array(accRead.getMappedRange().slice(0))[0];
+      accRead.unmap();
+      cfgBuf.destroy();
+      accBuf.destroy();
+      accRead.destroy();
+      checks.push(makeCheck(
+        "wgsl_advanced_translate",
+        "webgpu",
+        "WGSL 共享内存与原子操作",
+        "WGSL Barrier & Atomics",
+        sumVal === 320 ? "pass" : "fail",
+        sumVal === 320 ? "sum=320 OK" : `got ${sumVal} (exp 320)`
+      ));
+    } catch (e) {
+      checks.push(makeCheck("wgsl_advanced_translate", "webgpu", "WGSL 共享内存与原子操作", "WGSL Barrier & Atomics", "fail", e?.message || "WGSL error"));
+    }
     return { checks, gpuFeatures };
   } catch (e) {
     checks.push(makeCheck("webgpu_compute", "webgpu", "WebGPU Compute Shader 实测", "WebGPU Compute Execution", "fail", e?.message || "WebGPU error"));
@@ -897,8 +1436,9 @@ async function probeWebGPUChecks() {
 export async function runMetalFeatureProbe() {
   const t0 = performance.now();
   const glRes = probeWebGLChecks();
+  const es1Check = probeWebGL1LegacyCheck();
   const wgpuRes = await probeWebGPUChecks();
-  const all = [...glRes.checks, ...wgpuRes.checks];
+  const all = [...glRes.checks, es1Check, ...wgpuRes.checks];
   const passed = all.filter((c) => c.status === "pass").length;
   const compat = all.filter((c) => c.status === "compat").length;
   const failed = all.filter((c) => c.status === "fail").length;

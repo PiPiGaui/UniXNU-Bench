@@ -359,6 +359,13 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         elif kl == "total number of cores" and "gpu_cores" not in metal_info:
             metal_info["gpu_cores"] = val[:24]
 
+    # Parse native macOS/UniXNU legacy shader/framework translation availability
+    shader_translation: dict[str, str] = {}
+    st_raw = _parse_kv_lines(sec.get("SHADER_TRANSLATION", ""))
+    for k, v in st_raw.items():
+        if v in ("present", "missing"):
+            shader_translation[k] = v
+
     gpu_name = ""
     gpu_backend = "None"
     gpu_count = 1
@@ -483,6 +490,7 @@ def parse_terminal_probe(raw_text: str) -> dict[str, Any]:
         "metal_plugins": metal_plugins,
         "io_providers": io_providers,
         "metal_info": metal_info,
+        "shader_translation": shader_translation,
     }
 
     return {

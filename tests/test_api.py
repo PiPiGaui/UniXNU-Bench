@@ -1047,9 +1047,19 @@ Graphics/Displays:
       Type: GPU
       Total Number of Cores: 12
       Metal Support: Metal 3
+===SHADER_TRANSLATION===
+OpenGL=present
+OpenCL=present
+CoreImage=present
+metal_compiler=missing
+moltenvk=present
 """
     parsed = parse_terminal_probe(raw)
     mi = parsed["hardware"]["metal_info"]
     assert mi["metal_support"] == "Metal 3"
     assert mi["gpu_cores"] == "12"
     assert "Adreno 840" in mi["chipset"]
+    st = parsed["hardware"]["shader_translation"]
+    assert st["opengl"] == "present"
+    assert st["moltenvk"] == "present"
+    assert st["metal_compiler"] == "missing"

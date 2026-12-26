@@ -21,6 +21,7 @@
 #import <Accelerate/Accelerate.h>
 #import <CommonCrypto/CommonCrypto.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <CoreImage/CoreImage.h>
 #import <Foundation/Foundation.h>
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
@@ -198,6 +199,104 @@ static double bench_pointer_chase_ns(size_t size_bytes, double target_sec) {
     return (elapsed * 1e9) / (double)hops;
 }
 
+// ---- 4b. Native OpenGL 4.1 Core (via dlopen CGL) & CoreImage-on-Metal Translation Check ----
+static NSDictionary *probe_translation_layers(id<MTLDevice> dev) {
+    BOOL coreImageOk = NO;
+    @try {
+        CIContext *ciCtx = [CIContext contextWithMTLDevice:dev];
+        if (ciCtx) {
+            CIImage *base = [[CIImage imageWithColor:[CIColor colorWithRed:0.2 green:0.6 blue:0.9 alpha:1.0]]
+                imageByCroppingToRect:CGRectMake(0, 0, 16, 16)];
+            CIFilter *blur = [CIFilter filterWithName:@"CIGaussianBlur" withInputParameters:@{
+                kCIInputImageKey: base,
+                kCIInputRadiusKey: @1.5,
+            }];
+            CIImage *out = blur.outputImage ?: base;
+            uint8_t px[16 * 16 * 4] = {0};
+            [ciCtx render:out toBitmap:px rowBytes:16 * 4 bounds:CGRectMake(0, 0, 16, 16)
+                   format:kCIFormatRGBA8 colorSpace:NULL];
+            coreImageOk = (px[(8 * 16 + 8) * 4 + 2] > 180 && px[(8 * 16 + 8) * 4 + 0] < 100);
+        }
+    } @catch (...) {
+        coreImageOk = NO;
+    }
+
+    BOOL glOk = NO;
+    NSString *glRenderer = @"";
+#if TARGET_OS_OSX
+    void *glLib = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+    if (glLib) {
+        typedef int (*fn_CGLChoose)(const int *, void **, int *);
+        typedef int (*fn_CGLCreate)(void *, void *, void **);
+        typedef int (*fn_CGLSet)(void *);
+        typedef int (*fn_CGLDestroyCtx)(void *);
+        typedef int (*fn_CGLDestroyFmt)(void *);
+        typedef const unsigned char *(*fn_glGetString)(unsigned int);
+        typedef void (*fn_glClearColor)(float, float, float, float);
+        typedef void (*fn_glClear)(unsigned int);
+        typedef void (*fn_glReadPixels)(int, int, int, int, unsigned int, unsigned int, void *);
+        typedef unsigned int (*fn_glGen)(int, unsigned int *);
+        typedef void (*fn_glBind)(unsigned int, unsigned int);
+        typedef void (*fn_glTexImage2D)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void *);
+        typedef void (*fn_glFbTex2D)(unsigned int, unsigned int, unsigned int, unsigned int, int);
+        typedef unsigned int (*fn_glCheckFb)(unsigned int);
+
+        auto choose = (fn_CGLChoose)dlsym(glLib, "CGLChoosePixelFormat");
+        auto createCtx = (fn_CGLCreate)dlsym(glLib, "CGLCreateContext");
+        auto setCur = (fn_CGLSet)dlsym(glLib, "CGLSetCurrentContext");
+        auto destroyCtx = (fn_CGLDestroyCtx)dlsym(glLib, "CGLDestroyContext");
+        auto destroyFmt = (fn_CGLDestroyFmt)dlsym(glLib, "CGLDestroyPixelFormat");
+        auto pGetString = (fn_glGetString)dlsym(glLib, "glGetString");
+        auto pClearColor = (fn_glClearColor)dlsym(glLib, "glClearColor");
+        auto pClear = (fn_glClear)dlsym(glLib, "glClear");
+        auto pReadPixels = (fn_glReadPixels)dlsym(glLib, "glReadPixels");
+        auto pGenFb = (fn_glGen)dlsym(glLib, "glGenFramebuffers");
+        auto pBindFb = (fn_glBind)dlsym(glLib, "glBindFramebuffer");
+        auto pGenTex = (fn_glGen)dlsym(glLib, "glGenTextures");
+        auto pBindTex = (fn_glBind)dlsym(glLib, "glBindTexture");
+        auto pTexImg = (fn_glTexImage2D)dlsym(glLib, "glTexImage2D");
+        auto pFbTex = (fn_glFbTex2D)dlsym(glLib, "glFramebufferTexture2D");
+        auto pCheckFb = (fn_glCheckFb)dlsym(glLib, "glCheckFramebufferStatus");
+
+        if (choose && createCtx && setCur && destroyCtx && destroyFmt && pGetString && pClearColor && pClear && pReadPixels && pGenFb && pBindFb && pGenTex && pBindTex && pTexImg && pFbTex && pCheckFb) {
+            int attrs[] = { 99, 0x3200, 73, 0 };
+            void *pix = NULL;
+            void *ctx = NULL;
+            int npix = 0;
+            if (choose(attrs, &pix, &npix) == 0 && pix) {
+                if (createCtx(pix, NULL, &ctx) == 0 && ctx) {
+                    setCur(ctx);
+                    const unsigned char *r = pGetString(0x1F01);
+                    if (r) glRenderer = [NSString stringWithUTF8String:(const char *)r] ?: @"";
+                    unsigned int fb = 0, tex = 0;
+                    pGenFb(1, &fb);
+                    pBindFb(0x8D40, fb);
+                    pGenTex(1, &tex);
+                    pBindTex(0x0DE1, tex);
+                    pTexImg(0x0DE1, 0, 0x8058, 8, 8, 0, 0x1908, 0x1401, NULL);
+                    pFbTex(0x8D40, 0x8CE0, 0x0DE1, tex, 0);
+                    if (pCheckFb(0x8D40) == 0x8CD5) {
+                        pClearColor(0.2f, 0.8f, 0.4f, 1.0f);
+                        pClear(0x4000);
+                        uint8_t px[4] = {0};
+                        pReadPixels(4, 4, 1, 1, 0x1908, 0x1401, px);
+                        glOk = (px[1] > 180 && px[0] < 90);
+                    }
+                    setCur(NULL);
+                    destroyCtx(ctx);
+                }
+                destroyFmt(pix);
+            }
+        }
+    }
+#endif
+    return @{
+        @"coreimage_metal_ok": @(coreImageOk),
+        @"opengl_41_ok": @(glOk),
+        @"opengl_renderer": glRenderer,
+    };
+}
+
 // ---- 4. Native Metal.framework + IOSurface Benchmark ----
 static NSDictionary *bench_metal_native(NSString *backendOverride) {
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
@@ -349,6 +448,7 @@ static NSDictionary *bench_metal_native(NSString *backendOverride) {
         hasBary = dev.supportsShaderBarycentricCoordinates;
         hasPullInterp = dev.supportsPullModelInterpolation;
     }
+    NSDictionary *trans = probe_translation_layers(dev);
     NSDictionary *nativeFeatures = @{
         @"families": families,
         @"unified_memory": @(hasUnified),
@@ -365,6 +465,9 @@ static NSDictionary *bench_metal_native(NSString *backendOverride) {
         @"max_working_set_mb": @((unsigned long long)(dev.recommendedMaxWorkingSetSize / (1024ULL * 1024ULL))),
         @"max_threads_per_group": @((unsigned long long)dev.maxThreadsPerThreadgroup.width),
         @"iosurface_ok": @(iosurfaceOk),
+        @"coreimage_metal_ok": trans[@"coreimage_metal_ok"],
+        @"opengl_41_ok": trans[@"opengl_41_ok"],
+        @"opengl_renderer": trans[@"opengl_renderer"],
     };
 
     return @{

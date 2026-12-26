@@ -902,6 +902,8 @@ class Database:
                 merged_caps["io_providers"] = p_hw["io_providers"]
             if p_hw.get("metal_info"):
                 merged_caps["metal_info"] = p_hw["metal_info"]
+            if p_hw.get("shader_translation"):
+                merged_caps["shader_translation"] = p_hw["shader_translation"]
             eff_hw = {
                 **eff_hw,
                 "arch": p_hw.get("arch") or eff_hw.get("arch", ""),

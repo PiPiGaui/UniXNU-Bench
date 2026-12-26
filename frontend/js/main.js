@@ -326,7 +326,8 @@ function codecPill(name, status) {
 }
 
 function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
-  if (!matrix && !metalInfo && !nativeFeatures) return "";
+  const shaderTrans = opts.shaderTranslation || null;
+  if (!matrix && !metalInfo && !nativeFeatures && !shaderTrans) return "";
   const lang = opts.lang || state.lang;
   const isZh = lang === "zh";
   const showRerun = Boolean(opts.showRerun);
@@ -337,6 +338,7 @@ function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
     color: isZh ? "浮点缓冲与色彩" : "Color & Framebuffers",
     texture: isZh ? "纹理压缩与采样" : "Textures & Sampling",
     webgpu: isZh ? "WebGPU 计算与高级" : "WebGPU Compute & Features",
+    translate: isZh ? "转译着色器兼容性" : "Shader Translation (GLSL→MTL)",
   };
   const statusGlyph = (s) => (s === "pass" ? "✓" : s === "compat" ? "~" : s === "fail" ? "✗" : "—");
   const statusText = (s) => {
@@ -366,6 +368,27 @@ function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
         ${chips.map((c) => `<span class="meta-chip is-neutral mono">${escapeHtml(c)}</span>`).join("")}
       </div>`;
   }
+  if (shaderTrans && typeof shaderTrans === "object" && Object.keys(shaderTrans).length) {
+    const labelMap = {
+      opengl: "OpenGL.fw",
+      opencl: "OpenCL.fw",
+      coreimage: "CoreImage.fw",
+      metalperformanceshaders: "MPS.fw",
+      videotoolbox: "VideoToolbox.fw",
+      quartzcore: "QuartzCore.fw",
+      metal_compiler: "xcrun metal",
+      moltenvk: "MoltenVK",
+    };
+    const stPills = Object.entries(shaderTrans).map(([k, v]) => {
+      const ok = v === "present";
+      return `<span class="metal-feat ${ok ? "is-pass" : "is-un"} mono">${ok ? "✓" : "—"} ${escapeHtml(labelMap[k] || k)}</span>`;
+    });
+    nativeInfoHtml += `
+      <div class="metal-native-block">
+        <div class="metal-group-title">${isZh ? "原生图形/转译栈 (终端检测)" : "Native Graphics & Translation Frameworks"}</div>
+        <div class="metal-feat-pills">${stPills.join("")}</div>
+      </div>`;
+  }
   if (nativeFeatures && typeof nativeFeatures === "object" && Object.keys(nativeFeatures).length) {
     const bools = [
       ["unified_memory", "Unified Mem"],
@@ -378,6 +401,8 @@ function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
       ["barycentric_coords", "Barycentrics"],
       ["pull_model_interp", "PullInterp"],
       ["iosurface_ok", "IOSurface"],
+      ["opengl_41_ok", "OpenGL 4.1→MTL"],
+      ["coreimage_metal_ok", "CoreImage→MTL"],
     ];
     const fam = Array.isArray(nativeFeatures.families) ? nativeFeatures.families : [];
     const pills = [
@@ -404,7 +429,7 @@ function renderMetalMatrixHtml(matrix, metalInfo, nativeFeatures, opts = {}) {
 
   let groupsHtml = "";
   if (matrix && Array.isArray(matrix.checks) && matrix.checks.length) {
-    const order = ["core", "shader", "color", "texture", "webgpu"];
+    const order = ["core", "shader", "color", "texture", "webgpu", "translate"];
     groupsHtml = `<div class="metal-groups">${order
       .map((gid) => {
         const items = matrix.checks.filter((c) => c.group === gid);
@@ -504,7 +529,12 @@ function renderHwDrawer(det) {
       state.metalMatrix || c.metalMatrix || null,
       state.probe.session?.hardware?.metal_info || c.metal_info || null,
       c.nativeMetalFeatures || null,
-      { lang: state.lang, showRerun: true, open: true }
+      {
+        lang: state.lang,
+        showRerun: true,
+        open: true,
+        shaderTranslation: state.probe.session?.hardware?.shader_translation || c.shader_translation || null,
+      }
     )}
   `;
 }
@@ -928,7 +958,12 @@ function renderStudioBody() {
           state.metalMatrix || state.detected?.capabilities?.metalMatrix || null,
           state.probe.session?.hardware?.metal_info || state.detected?.capabilities?.metal_info || null,
           state.detected?.capabilities?.nativeMetalFeatures || null,
-          { lang: state.lang, showRerun: false, open: Boolean(state.metalMatrix?.failed > 0) }
+          {
+            lang: state.lang,
+            showRerun: false,
+            open: Boolean(state.metalMatrix?.failed > 0),
+            shaderTranslation: state.probe.session?.hardware?.shader_translation || state.detected?.capabilities?.shader_translation || null,
+          }
         )}
 
         ${
@@ -2334,8 +2369,8 @@ async function openRunModal(runId) {
           <div style="margin-bottom:16px">${renderAdaptationGrid(run.adaptation)}</div>
 
           ${
-            caps.metalMatrix || caps.metal_info || caps.nativeMetalFeatures
-              ? `<div style="margin-bottom:16px">${renderMetalMatrixHtml(caps.metalMatrix || null, caps.metal_info || null, caps.nativeMetalFeatures || null, { lang: state.lang, showRerun: false, open: true })}</div>`
+            caps.metalMatrix || caps.metal_info || caps.nativeMetalFeatures || caps.shader_translation
+              ? `<div style="margin-bottom:16px">${renderMetalMatrixHtml(caps.metalMatrix || null, caps.metal_info || null, caps.nativeMetalFeatures || null, { lang: state.lang, showRerun: false, open: true, shaderTranslation: caps.shader_translation || null })}</div>`
               : ""
           }
 

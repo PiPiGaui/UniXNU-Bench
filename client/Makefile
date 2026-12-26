@@ -1,4 +1,4 @@
-FRAMEWORKS = -framework Foundation -framework CoreFoundation -framework Metal -framework Accelerate -framework VideoToolbox -framework IOSurface
+FRAMEWORKS = -framework Foundation -framework CoreFoundation -framework CoreImage -framework Metal -framework Accelerate -framework VideoToolbox -framework IOSurface
 
 .PHONY: macos ios linux-check clean
 
